@@ -31,7 +31,7 @@ let t0 = Date(timeIntervalSince1970: 1_792_120_000) // 2026-10-16T03:06:40Z
     @Test func credentialsParseAndExpiry() throws {
         let c = try ClaudeCredentials.parse(fixture("claude_credentials"))
         #expect(c.accessToken == "sk-ant-oat01-FIXTURE-TOKEN")
-        #expect(c.planLabel == "Max 20x")
+        #expect(c.planLabel == "Ultra")
         for (tier, label) in [("default_claude_ultra_10x", "Ultra 10x"), ("default_claude_plus", "Plus"), ("claude_pro", "Pro"), ("default_ultra_10x", "Ultra 10x")] {
             let renamed = ClaudeCredentials(accessToken: "tok", refreshToken: nil, expiresAt: nil, scopes: [], rateLimitTier: tier, subscriptionType: nil)
             #expect(renamed.planLabel == label)

@@ -24,13 +24,15 @@ public struct ClaudeCredentials: Sendable, Equatable {
         return now.addingTimeInterval(leeway) >= expiresAt
     }
 
-    /// Human plan label ("Max 20x", "Pro"…), derived from non-secret metadata. Anthropic renames tiers, so nothing here lists them.
+    /// Human plan label ("Ultra", "Max 5x", "Pro"…), derived from non-secret metadata. The 20x Max tier
+    /// (`default_claude_max_20x`) is shown as "Ultra"; any other tier is spelled out from its id.
     public var planLabel: String? {
         if let tier = rateLimitTier {
-            // default_claude_max_20x → Max 20x
+            // default_claude_max_20x → Ultra; default_claude_max_5x → Max 5x
             let parts = tier.split(separator: "_").filter { $0 != "default" && $0 != "claude" }
             if !parts.isEmpty {
-                return parts.map { $0.prefix(1).uppercased() + $0.dropFirst() }.joined(separator: " ")
+                let label = parts.map { $0.prefix(1).uppercased() + $0.dropFirst() }.joined(separator: " ")
+                return label == "Max 20x" ? "Ultra" : label
             }
         }
         return subscriptionType?.capitalized

@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Fixed
+- Claude 20x tier (`default_claude_max_20x`) is labelled "Ultra".
 - Codex Pro Lite (`plan_type: prolite`) has no 5-hour window: the row is hidden instead of a "known bug" placeholder (also for stale reader snapshots), and the plan badge reads "Pro Lite".
 
 ## [0.5.5] - 2026-11-27
@@ -44,6 +45,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [0.5.0] - 2026-11-26
 
 ### Fixed
+- Claude 20x tier (`default_claude_max_20x`) is labelled "Ultra".
 - Chinese UI no longer mixes in English: `gen-strings.py` stores interpolated strings under their runtime keys (`Resets in %@`), so "Resets in", "pts ahead of budget", "Updated … ago", the forecast sentences and the balance lines are translated on every device.
 - Window titles (5-hour, Weekly, Monthly) and provider subtitles are translated.
 - Forecast times read as one phrase ("tomorrow at 15:44", "on Tue at 02:13"; zh "明天 15:44", "周二 02:13") instead of "at tomorrow 15:44" or English with a Chinese weekday.
@@ -66,6 +68,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [0.4.5] - 2026-11-24
 
 ### Fixed
+- Claude 20x tier (`default_claude_max_20x`) is labelled "Ultra".
 - Balance forecasts keep the per-day `rate` and `daysRemaining` and add `ratePerHour` and `hoursRemaining` beside them; 0.4.4 renamed them, so apps that had not updated lost the balance forecast and read the new `rate` as per day. Every shape of record reads in hours.
 
 ## [0.4.4] - 2026-11-24
@@ -75,6 +78,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The menu-bar panel has an opaque background, a higher-contrast bar track and stronger label text, so the bars read at a glance.
 
 ### Fixed
+- Claude 20x tier (`default_claude_max_20x`) is labelled "Ultra".
 - `scripts/install.sh` stops the running app by PID instead of `pkill`, so an install never leaves the old build running.
 
 ## [0.4.3] - 2026-11-20
@@ -134,6 +138,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - iCloud records are per provider (schema 2). iPhone, Watch and widgets built before this change read the old `snapshot` record, which is no longer written, so update them together with the Mac app.
 
 ### Fixed
+- Claude 20x tier (`default_claude_max_20x`) is labelled "Ultra".
 - The Mac app's own text (settings, menus, the menu-bar panel) appears in Chinese on a Chinese system: `L()` looks keys up in QuotaUI's catalog, which now also carries the app and widget keys.
 - The macOS menu-bar dropdown showed only its header and footer (no provider numbers) because its scrolling card stack collapsed; it is now a plain compact column: one group per provider, one line per window with used percent and reset countdown, plus balance and extra usage. The header keeps "updated …" and refresh, and loading, empty and error states each read as one line instead of a blank menu.
 - Two Macs on one iCloud account no longer erase each other's data: iCloud holds one record per provider (`provider.<id>`) and per-provider history (`history.<id>`), so a Mac without a gateway no longer wipes OpenCode and DeepSeek, and history from two Macs is merged.
@@ -143,6 +148,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [0.3.1] - 2026-11-06
 
 ### Fixed
+- Claude 20x tier (`default_claude_max_20x`) is labelled "Ultra".
 - DeepSeek showed `$0.00` when the API listed an empty USD wallet ahead of the funded one: the balance now comes from the fullest wallet in `balance_infos`, and every wallet is logged.
 
 ## [0.3.0] - 2026-11-05
@@ -160,6 +166,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - macOS app uses Automatic signing because CloudKit needs a provisioning profile; `scripts/install.sh` passes `-allowProvisioningUpdates -allowProvisioningDeviceRegistration`. The hub token, API keys and data folder are unchanged.
 
 ### Fixed
+- Claude 20x tier (`default_claude_max_20x`) is labelled "Ultra".
 - Claude plan labels no longer depend on the `default_claude_` prefix, so renamed tiers such as `default_claude_ultra_10x` read "Ultra 10x".
 - `gen-strings.py` failed on 4 missing translations left over from the `wholeDays` change.
 - `ClaudeParsing.parsesKnownWindowsAndLimits` started failing on 2026-10-20: `ProviderSnapshot.primaryWindow` evaluated utilization at the real wall clock, so once the fixture's `seven_day` reset date passed both windows read 0 % and the first one won. Added `primaryWindow(now:)`; the tests pass their fixed clock.
@@ -167,6 +174,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [0.2.1] - 2026-10-20
 
 ### Fixed
+- Claude 20x tier (`default_claude_max_20x`) is labelled "Ultra".
 - macOS app crashed (`EXC_BREAKPOINT`, "Double value cannot be converted to Int") when the History tab showed a balance that had stopped moving, e.g. Codex credits after a top-up. The least-squares slope of a flat series is rounding noise (~1e-26/s), which became a "days remaining" of ~1e25. A balance now counts as spending only when the fitted line falls by more than 0.01 over the observed span, and every days-left label goes through the clamped `QuotaFormat.wholeDays`.
 - `scripts/install.sh` swallowed a failed `xcodebuild` (`| grep … || true`) and went on to delete the installed app and copy an incomplete bundle over it. It now stops on a failed build, leaves the installed app untouched, and points at `security unlock-keychain` when codesign fails with `errSecInternalComponent` (typical over SSH).
 
@@ -182,6 +190,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Telemetry: `FileLogger` (JSON Lines, daily files, 10 MB cap, background queue, upload cursor) on iOS and watchOS records pairing, hub fetches (latency/status/sample counts), background refresh scheduling and runs, WatchConnectivity transfers, widget reloads and forecast summaries; MetricKit crash/hang payloads are stored under `Documents/Diagnostics`. Devices push pending lines to the hub (`POST /v1/telemetry`, bearer token) on every refresh; the Mac keeps them under `telemetry/<device>/YYYY-MM-DD.log` and lists devices (heartbeat, version, last error, Reveal in Finder) under Hub & Devices. iOS Settings → Diagnostics shows the state and exports a zip through the share sheet; `UIFileSharingEnabled` exposes the logs in Files.
 
 ### Fixed
+- Claude 20x tier (`default_claude_max_20x`) is labelled "Ultra".
 - macOS widget never appeared in the widget gallery: chronod refuses unsandboxed extensions ("Extension is not entitled to run in the App Sandbox"). The widget is now sandboxed and both app and widget share the team-prefixed App Group `88U7V98QAC.app.lishuyu.quotapulse`; data moved from Application Support to the group container (migrated automatically). `scripts/install.sh` registers the extension with `lsregister` / `pluginkit` and verifies it.
 
 ## [0.1.0] - 2026-10-16

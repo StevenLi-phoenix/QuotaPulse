@@ -22,7 +22,7 @@ import QuotaCore
 
     @Test func oneLinePerWindowRoundsUsedPercent() {
         let claude = ProviderSnapshot(
-            id: .claude, fetchedAt: now, account: AccountInfo(plan: "Max 20x"),
+            id: .claude, fetchedAt: now, account: AccountInfo(plan: "Ultra"),
             windows: [window("five_hour", "5-hour", used: 7.2, resetsIn: 7200),
                       window("seven_day", "Weekly", used: 42.4, resetsIn: 7200),
                       window("almost", "Almost", used: 99.97, resetsIn: 7200)])
@@ -30,7 +30,7 @@ import QuotaCore
         #expect(groups.count == 1)
         let group = groups[0]
         #expect(group.provider == .claude)
-        #expect(group.plan == "Max 20x")
+        #expect(group.plan == "Ultra")
         #expect(group.lines.map(\.title) == ["5-hour", "Weekly", "Almost"])
         #expect(group.lines.map(\.value) == ["7.2%", "42%", "100%"])
         #expect(group.lines.map(\.reset) == ["2h", "2h", "2h"])

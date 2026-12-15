@@ -10,7 +10,7 @@ try FileManager.default.createDirectory(at: outDir, withIntermediateDirectories:
 
 let now = Date()
 let snapshot = QuotaSnapshot(generatedAt: now.addingTimeInterval(-180), hubName: "Mac mini", providers: [
-    ProviderSnapshot(id: .claude, fetchedAt: now, account: AccountInfo(plan: "Max 20x"), windows: [
+    ProviderSnapshot(id: .claude, fetchedAt: now, account: AccountInfo(plan: "Ultra"), windows: [
         UsageWindow(id: "five_hour", title: "5-hour", utilization: 63, resetsAt: now.addingTimeInterval(1 * 3600 + 48 * 60), duration: 5 * 3600),
         UsageWindow(id: "seven_day", title: "Weekly", utilization: 41, resetsAt: now.addingTimeInterval(3 * 86400 + 5 * 3600), duration: 7 * 86400),
     ], forecasts: [
