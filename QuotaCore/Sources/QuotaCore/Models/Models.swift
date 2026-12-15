@@ -408,7 +408,19 @@ public struct ProviderSnapshot: Codable, Sendable, Identifiable, Hashable {
     public var reportedWindows: [UsageWindow] { windows.filter(\.isReported) }
 
     /// Windows the UI should draw: real ones plus `.notReported` placeholders, never `.notApplicable`.
-    public var displayWindows: [UsageWindow] { windows.filter { $0.availability != .notApplicable } }
+    /// A Codex Pro-tier plan ("Pro", "Pro Lite", "Prolite") has no 5-hour window, so its placeholder is
+    /// hidden even when an older reader/hub snapshot still marks it `.notReported`.
+    public var displayWindows: [UsageWindow] {
+        windows.filter { w in
+            if w.availability == .notApplicable { return false }
+            if w.availability == .notReported, w.id == "five_hour_placeholder", isCodexProTier { return false }
+            return true
+        }
+    }
+
+    private var isCodexProTier: Bool {
+        id == .codex && (account?.plan?.lowercased().hasPrefix("pro") ?? false)
+    }
 
     /// Head-line percentage: highest window utilization, or balance-derived "pressure" (nil when unknown).
     public var headlinePercent: Double? {

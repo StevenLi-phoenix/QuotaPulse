@@ -256,6 +256,10 @@ import Testing
         #expect(proLite.windows.first?.availability == .notApplicable)
         #expect(proLite.displayWindows.map { $0.title } == ["Weekly"])
         #expect(proLite.account?.plan == "Pro Lite")
+        // A stale reader snapshot that still says `.notReported` on a Pro-tier plan is hidden too.
+        var stale = snap
+        stale.account = AccountInfo(plan: "Prolite")
+        #expect(stale.displayWindows.map { $0.title } == ["Weekly"])
     }
 
     @Test func claudeLimitsKindsAreNotDuplicated() throws {
