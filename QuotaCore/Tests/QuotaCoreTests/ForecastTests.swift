@@ -251,6 +251,11 @@ import Testing
         #expect(pro.windows.first?.availability == .notApplicable)
         #expect(pro.displayWindows.map { $0.title } == ["Weekly"])
         #expect(pro.reportedWindows.count == 1)
+        // Pro Lite (`prolite`) is a Pro tier too: no 5-hour window, plan shown as "Pro Lite".
+        let proLite = try CodexProvider.parse(Data(json.replacingOccurrences(of: "\"plus\"", with: "\"prolite\"").utf8), now: now)
+        #expect(proLite.windows.first?.availability == .notApplicable)
+        #expect(proLite.displayWindows.map { $0.title } == ["Weekly"])
+        #expect(proLite.account?.plan == "Pro Lite")
     }
 
     @Test func claudeLimitsKindsAreNotDuplicated() throws {

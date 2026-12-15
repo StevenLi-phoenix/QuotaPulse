@@ -5,6 +5,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+- Codex Pro Lite (`plan_type: prolite`) has no 5-hour window: the row is hidden instead of a "known bug" placeholder, and the plan badge reads "Pro Lite".
+
 ## [0.5.5] - 2026-11-27
 
 ### Changed
