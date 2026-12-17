@@ -176,11 +176,16 @@ public actor QuotaEngine {
                 switch fresh.status {
                 case .ok:
                     gate.recordSuccess(id)
+                    // A gateway reading carries the time it was taken and is reused for up to 30 minutes of polls:
+                    // sample it once, at that time, so the burn rate isn't built from copies stamped `now`.
+                    let at = min(now, fresh.fetchedAt)
+                    let alreadySampled = at < now && prev.map { $0.status.isOK && $0.fetchedAt == fresh.fetchedAt } == true
+                    if alreadySampled { break }
                     for w in fresh.reportedWindows {
-                        newSamples.append(Sample(provider: id, window: w.id, at: now, value: w.utilization, resetsAt: w.resetsAt))
+                        newSamples.append(Sample(provider: id, window: w.id, at: at, value: w.utilization, resetsAt: w.resetsAt))
                     }
                     if let b = fresh.balance {
-                        newSamples.append(Sample(provider: id, window: Sample.balanceWindowID, at: now, value: b.total))
+                        newSamples.append(Sample(provider: id, window: Sample.balanceWindowID, at: at, value: b.total))
                     }
                 case let .rateLimited(retryAfter):
                     gate.recordRateLimit(id, retryAfter: retryAfter, now: now)
