@@ -104,6 +104,14 @@ public actor CloudPublisher {
                     QPLog.cloud.notice("kept \(p.id.rawValue, privacy: .public): iCloud has a newer reading from \(theirs.hubName, privacy: .public)")
                     continue
                 }
+                // A failed fetch is stamped `now` but only carries our last good numbers: it must not replace another Mac's
+                // successful reading that is newer than those numbers.
+                if p.status.isError, let theirs = current[CloudPayload.providerRecord(p.id)], theirs.hubName != snapshot.hubName,
+                   let reading = try? theirs.decode(ProviderSnapshot.self), reading.status.isOK,
+                   reading.fetchedAt > (p.lastSuccessAt ?? .distantPast) {
+                    QPLog.cloud.notice("kept \(p.id.rawValue, privacy: .public): our fetch failed, \(theirs.hubName, privacy: .public) has a newer good reading")
+                    continue
+                }
                 records.append(try CloudRecord(name: CloudPayload.providerRecord(p.id), generatedAt: p.fetchedAt, hubName: snapshot.hubName, encoding: p))
                 written.append(p.id)
             }
