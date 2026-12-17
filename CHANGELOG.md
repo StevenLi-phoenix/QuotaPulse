@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 - Claude 20x tier (`default_claude_max_20x`) is labelled "Ultra".
+- The hub drops a connection that is still open after 30 seconds, so stalled clients no longer pile up.
 - Codex Pro Lite (`plan_type: prolite`) has no 5-hour window: the row is hidden instead of a "known bug" placeholder (also for stale reader snapshots), and the plan badge reads "Pro Lite".
 
 ## [0.5.5] - 2026-11-27
