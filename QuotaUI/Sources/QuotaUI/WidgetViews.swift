@@ -52,7 +52,11 @@ public struct WidgetSmallView: View {
                 Spacer(minLength: 2)
                 HStack(alignment: .center, spacing: 10) {
                     if let w = primary {
-                        UsageRing(percent: w.currentUtilization(), color: UsageLevel(window: w, forecast: p.forecasts[w.id]).color, lineWidth: 6, showsLabel: false).frame(width: 52, height: 52)
+                        if w.isUnread() {
+                            Circle().stroke(.quaternary, lineWidth: 6).frame(width: 52, height: 52)
+                        } else {
+                            UsageRing(percent: w.currentUtilization(), color: UsageLevel(window: w, forecast: p.forecasts[w.id]).color, lineWidth: 6, showsLabel: false).frame(width: 52, height: 52)
+                        }
                         VStack(alignment: .leading, spacing: 2) {
                             Text(Present.percentText(w)).font(.system(.title3, design: .rounded).weight(.bold)).monospacedDigit()
                             Text(w.localizedTitle).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
@@ -77,6 +81,8 @@ public struct WidgetSmallView: View {
                         .font(.caption2.weight(.semibold)).foregroundStyle(UsageLevel(window: w, forecast: p.forecasts[w.id]).color).lineLimit(1)
                 } else if p.status.isError {
                     Text(Present.statusTitle(p.status)).font(.caption2).foregroundStyle(UsageLevel.hot.color).lineLimit(1)
+                } else if let w = primary, w.isUnread() {
+                    Text(L("Out of date")).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
                 } else if let w = primary, !w.hasResetSinceReading(), let pace = Present.paceText(p.forecasts[w.id]) {
                     Text(pace.text).font(.caption2).foregroundStyle(pace.isOver ? UsageLevel.hot.color : .secondary).lineLimit(1)
                 } else {
