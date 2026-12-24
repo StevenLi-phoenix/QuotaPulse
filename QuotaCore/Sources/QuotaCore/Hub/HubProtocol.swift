@@ -238,7 +238,8 @@ public enum HTTPParser {
         let comps = URLComponents(string: target)
         var query: [String: String] = [:]
         for q in comps?.queryItems ?? [] { query[q.name] = q.value ?? "" }
-        let declared = Int(headers.first { $0.key.lowercased() == "content-length" }?.value ?? "0") ?? 0
+        // A negative length would trap in `prefix(_:)` and crash the app before auth; treat it like a missing header.
+        let declared = max(0, Int(headers.first { $0.key.lowercased() == "content-length" }?.value ?? "0") ?? 0)
         let body = data[sep.upperBound...]
         guard body.count >= declared else { return nil }
         return HubRouter.Request(method: method, path: comps?.path ?? target, query: query, headers: headers, body: Data(body.prefix(declared)))

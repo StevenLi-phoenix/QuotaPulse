@@ -1,4 +1,6 @@
 import Foundation
+import Network
+import os
 import Testing
 @testable import QuotaCore
 
@@ -188,6 +190,27 @@ import Testing
         await #expect(throws: HubClient.ClientError.self) { try await bad.snapshot() }
         server.stop()
     }
+
+    @Test func aStalledConnectionIsDropped() async throws {
+        let port = UInt16.random(in: 40000...60000)
+        let server = HubServer(port: port, exposeOnNetwork: false, router: router(), connectionTimeout: 0.5)
+        try server.start()
+        defer { server.stop() }
+        try await Task.sleep(for: .milliseconds(300))
+        // Half a request line and then silence: the server must close the connection on its own.
+        let conn = NWConnection(host: "127.0.0.1", port: NWEndpoint.Port(rawValue: port)!, using: .tcp)
+        let q = DispatchQueue(label: "test.stalled")
+        conn.start(queue: q)
+        conn.send(content: Data("GET /v1/health HT".utf8), completion: .idempotent)
+        let closed: Bool = await withCheckedContinuation { cont in
+            let once = OSAllocatedUnfairLock(initialState: false)
+            func finish(_ v: Bool) { if once.withLock({ let was = $0; $0 = true; return !was }) { cont.resume(returning: v) } }
+            conn.receive(minimumIncompleteLength: 1, maximumLength: 1024) { _, _, isComplete, error in finish(isComplete || error != nil) }
+            q.asyncAfter(deadline: .now() + 5) { finish(false) }
+        }
+        conn.cancel()
+        #expect(closed)
+    }
 }
 
 @Suite struct TelemetryTests {
@@ -276,6 +299,9 @@ import Testing
         let req = HTTPParser.parse(full)
         #expect(req?.method == "POST")
         #expect(req?.body == Data("hello".utf8))
+        let negative = HTTPParser.parse(Data("GET / HTTP/1.1\r\nContent-Length: -1\r\n\r\nabc".utf8))
+        #expect(negative?.method == "GET")
+        #expect(negative?.body.isEmpty == true)
     }
 
     @Test func clientUploadsAndAdvancesCursor() async throws {

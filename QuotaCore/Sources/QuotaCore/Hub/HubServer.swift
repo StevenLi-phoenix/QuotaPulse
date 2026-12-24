@@ -5,6 +5,8 @@ import Network
 public final class HubServer: @unchecked Sendable {
     public let port: UInt16
     public let exposeOnNetwork: Bool
+    /// A connection that hasn't been answered and closed by then is dropped, so stalled or half-open clients can't pile up.
+    public let connectionTimeout: TimeInterval
     private let router: HubRouter
     private var listener: NWListener?
     private let queue = DispatchQueue(label: "app.lishuyu.quotapulse.hub")
@@ -12,9 +14,10 @@ public final class HubServer: @unchecked Sendable {
     private var _state: String = "stopped"
     public var state: String { lock.withLock { _state } }
 
-    public init(port: UInt16, exposeOnNetwork: Bool, router: HubRouter) {
+    public init(port: UInt16, exposeOnNetwork: Bool, router: HubRouter, connectionTimeout: TimeInterval = 30) {
         self.port = port
         self.exposeOnNetwork = exposeOnNetwork
+        self.connectionTimeout = connectionTimeout
         self.router = router
     }
 
@@ -50,6 +53,11 @@ public final class HubServer: @unchecked Sendable {
 
     private func handle(_ conn: NWConnection) {
         conn.start(queue: queue)
+        queue.asyncAfter(deadline: .now() + connectionTimeout) { [weak conn] in
+            guard let conn, conn.state != .cancelled else { return }
+            QPLog.hub.notice("hub connection timed out")
+            conn.cancel()
+        }
         var buffer = Data()
         func readMore() {
             conn.receive(minimumIncompleteLength: 1, maximumLength: 64 * 1024) { [weak self] data, _, isComplete, error in
