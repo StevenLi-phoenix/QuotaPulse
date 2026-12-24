@@ -61,8 +61,10 @@ public struct HubPairing: Codable, Sendable, Equatable {
         guard url.scheme == HubProtocol.urlScheme, url.host == "pair",
               let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems else { return nil }
         func q(_ n: String) -> String? { items.first { $0.name == n }?.value }
-        guard let u = q("url"), let base = URL(string: u), let token = q("token"), !token.isEmpty else { return nil }
-        return HubPairing(baseURL: base, token: token, hubName: q("name") ?? base.host ?? "Hub")
+        // `http://my-mac.local@other.host` connects to other.host but reads like my-mac.local, so an address with a user part is refused.
+        guard let u = q("url"), let base = URL(string: u), base.scheme == "http" || base.scheme == "https",
+              let host = base.host, !host.isEmpty, base.user == nil, base.password == nil, let token = q("token"), !token.isEmpty else { return nil }
+        return HubPairing(baseURL: base, token: token, hubName: q("name") ?? host)
     }
 
     /// A hub behind a path prefix is the gateway (`https://host/llm/hub`); it has no telemetry route.
@@ -160,6 +162,13 @@ public struct HubRouter: Sendable {
         self.token = token; self.hubName = hubName; self.snapshot = snapshot; self.history = history; self.telemetry = telemetry
     }
 
+    /// Whether the request carries the pairing token. Needs only the headers, so the server can check it before taking the body.
+    public func isAuthorized(_ req: Request) -> Bool {
+        let auth = req.header("Authorization") ?? ""
+        let presented = auth.hasPrefix("Bearer ") ? String(auth.dropFirst(7)) : (req.query["token"] ?? "")
+        return constantTimeEquals(presented, token)
+    }
+
     public func handle(_ req: Request) async -> Response {
         func json<T: Encodable>(_ v: T, status: Int = 200) -> Response {
             Response(status: status, body: (try? JSON.encoder.encode(v)) ?? Data("{}".utf8))
@@ -167,9 +176,7 @@ public struct HubRouter: Sendable {
         guard req.method == "GET" || (req.method == "POST" && req.path == HubProtocol.telemetryPath) else {
             return Response(status: 405, body: Data("{\"error\":\"method\"}".utf8))
         }
-        let auth = req.headers.first { $0.key.lowercased() == "authorization" }?.value ?? ""
-        let presented = auth.hasPrefix("Bearer ") ? String(auth.dropFirst(7)) : (req.query["token"] ?? "")
-        guard constantTimeEquals(presented, token) else {
+        guard isAuthorized(req) else {
             return Response(status: 401, body: Data("{\"error\":\"unauthorized\"}".utf8))
         }
         switch req.path {
@@ -220,6 +227,29 @@ public struct HubRouter: Sendable {
 public enum HTTPParser {
     /// nil until the whole request (headers + declared body) has arrived.
     public static func parse(_ data: Data) -> HubRouter.Request? {
+        guard let head = parseHead(data) else { return nil }
+        return head.request(body: data)
+    }
+
+    /// Everything before the body: the request with an empty body, and where its body is.
+    struct Head {
+        var request: HubRouter.Request
+        /// Offset of the body from the start of the data, and the length the client declared.
+        var bodyOffset: Int
+        var bodyLength: Int
+
+        /// The full request, or nil until the declared body has arrived in `data`.
+        func request(body data: Data) -> HubRouter.Request? {
+            let body = data.dropFirst(bodyOffset)
+            guard body.count >= bodyLength else { return nil }
+            var full = request
+            full.body = Data(body.prefix(bodyLength))
+            return full
+        }
+    }
+
+    /// nil until all headers have arrived.
+    static func parseHead(_ data: Data) -> Head? {
         guard let sep = data.range(of: Data("\r\n\r\n".utf8)) else { return nil }
         guard let text = String(data: data[..<sep.lowerBound], encoding: .utf8) else { return nil }
         let head = text[...]
@@ -240,9 +270,8 @@ public enum HTTPParser {
         for q in comps?.queryItems ?? [] { query[q.name] = q.value ?? "" }
         // A negative length would trap in `prefix(_:)` and crash the app before auth; treat it like a missing header.
         let declared = max(0, Int(headers.first { $0.key.lowercased() == "content-length" }?.value ?? "0") ?? 0)
-        let body = data[sep.upperBound...]
-        guard body.count >= declared else { return nil }
-        return HubRouter.Request(method: method, path: comps?.path ?? target, query: query, headers: headers, body: Data(body.prefix(declared)))
+        return Head(request: HubRouter.Request(method: method, path: comps?.path ?? target, query: query, headers: headers),
+                    bodyOffset: data.distance(from: data.startIndex, to: sep.upperBound), bodyLength: declared)
     }
 
     public static func serialize(_ r: HubRouter.Response) -> Data {

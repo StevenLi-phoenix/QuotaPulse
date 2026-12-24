@@ -11,7 +11,7 @@ public struct MenuBarStatus: Sendable, Equatable {
         case live
         /// Last known value: the provider is failing or has not answered for a while. Drawn faded.
         case stale
-        /// A provider that has nothing to show yet. Drawn as a faded empty track.
+        /// A provider that has nothing to show yet, or no reading since its windows reset. Drawn as a faded empty track.
         case noData
     }
 
@@ -61,10 +61,10 @@ public struct MenuBarStatus: Sendable, Equatable {
         var used: Double
     }
 
-    /// The window with the least left (highest used); on equal use the worse health, then the first listed.
+    /// The window with the least left (highest used) among those with a current reading; on equal use the worse health, then the first listed.
     static func tightest(_ p: ProviderSnapshot, now: Date) -> Tightest? {
         var best: Tightest?
-        for w in p.reportedWindows {
+        for w in p.reportedWindows where !w.isUnread(now: now) {
             let c = Tightest(window: w, level: UsageLevel(window: w, forecast: p.forecasts[w.id], now: now), used: w.currentUtilization(now: now))
             if let b = best {
                 if c.used > b.used || (c.used == b.used && c.level > b.level) { best = c }
@@ -115,6 +115,8 @@ public struct MenuBarStatus: Sendable, Equatable {
                 spoken.append("\(name) \(leftText(percentLeft(used: t.used)))")
             } else if !p.status.isOK {
                 line += " · " + Present.statusTitle(p.status)
+            } else if !p.reportedWindows.isEmpty {
+                line += " · " + L("Out of date")
             } else if let b = p.balance {
                 line += " · \(b.formatted)"
             } else {

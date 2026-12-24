@@ -41,6 +41,24 @@ import XCTest
         XCTAssertTrue(app.buttons["Forget this hub"].waitForExistence(timeout: 5))
     }
 
+    /// The address on screen when Connect is tapped is the one that gets paired, even if another link arrives meanwhile.
+    func testASecondLinkCannotSwapTheAddressBehindTheAlert() {
+        let other = "http://127.0.0.2:9"
+        openLink()
+        let alert = app.alerts["Connect to this hub?"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 5))
+        // `app.open` relaunches the app; the system opens the link in the running one.
+        XCUIDevice.shared.system.open(URL(string: "quotapulse://pair?url=\(other)&token=test&name=Mac")!)
+        sleep(3)
+        XCTAssertTrue(alert.waitForExistence(timeout: 5))
+        let shown = alert.staticTexts.allElementsBoundByIndex.map(\.label).joined(separator: " ")
+        XCTAssertTrue(shown.contains(hub) != shown.contains(other), shown)
+        alert.buttons["Connect"].tap()
+        openSettings()
+        let paired = app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", shown.contains(hub) ? hub : other, shown.contains(hub) ? hub : other)).firstMatch
+        XCTAssertTrue(paired.waitForExistence(timeout: 5), "paired with an address the alert did not show")
+    }
+
     func testTheLinkAsksWhileSettingsIsOpen() {
         openSettings()
         openLink()
