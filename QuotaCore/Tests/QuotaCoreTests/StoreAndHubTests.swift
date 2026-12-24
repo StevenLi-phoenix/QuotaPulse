@@ -240,6 +240,9 @@ import Testing
         let req = HTTPParser.parse(full)
         #expect(req?.method == "POST")
         #expect(req?.body == Data("hello".utf8))
+        let negative = HTTPParser.parse(Data("GET / HTTP/1.1\r\nContent-Length: -1\r\n\r\nabc".utf8))
+        #expect(negative?.method == "GET")
+        #expect(negative?.body.isEmpty == true)
     }
 
     @Test func clientUploadsAndAdvancesCursor() async throws {
