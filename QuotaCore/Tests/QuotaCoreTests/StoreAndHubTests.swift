@@ -85,6 +85,42 @@ import Testing
         let hist = await engine.history(provider: .claude, hours: 24, now: now.addingTimeInterval(20 * 60))
         #expect(hist.count == 2)
     }
+
+    @Test func aReusedReadingIsSampledOnceAtTheTimeItWasTaken() async throws {
+        // What a gateway reading looks like to the engine: the same reading, taken 5 minutes before the first poll, on every poll.
+        struct Reused: UsageProvider {
+            let descriptor = ProviderDescriptor(id: .claude, defaultEnabled: true)
+            let takenAt: Date
+            func fetch(_ context: FetchContext) async throws -> ProviderSnapshot {
+                ProviderSnapshot(id: .claude, fetchedAt: takenAt, windows: [UsageWindow(id: "w", title: "W", utilization: 30, resetsAt: takenAt.addingTimeInterval(3600), duration: 5 * 3600)])
+            }
+        }
+        let takenAt = now.addingTimeInterval(-300)
+        let engine = QuotaEngine(location: DataLocation(root: tempDir()), providers: [Reused(takenAt: takenAt)], secrets: InMemorySecretStore(), transport: StubTransport(status: 500, json: ""), hubName: "test")
+        for minute in 0..<3 { _ = await engine.refresh(reason: "poll", now: now.addingTimeInterval(Double(minute) * 60)) }
+        #expect(await engine.sampleCount() == 1)
+        let hist = await engine.history(provider: .claude, hours: 24, now: now.addingTimeInterval(120))
+        #expect(hist.map(\.at) == [takenAt])
+    }
+
+    @Test func aReusedReadingIsNotSampledAgainAfterALocalReadOrAFailure() async throws {
+        // The gateway drops out for a poll, so the Mac reads for itself (or fails), then the same gateway reading is served again.
+        struct Script: UsageProvider {
+            let descriptor = ProviderDescriptor(id: .claude, defaultEnabled: true)
+            let takenAt: Date
+            func fetch(_ ctx: FetchContext) async throws -> ProviderSnapshot {
+                let minute = Int(ctx.now.timeIntervalSince(takenAt) / 60)
+                if minute == 15 { throw ProviderError.unauthorized("no") }
+                let at = minute == 10 ? ctx.now : takenAt
+                return ProviderSnapshot(id: .claude, fetchedAt: at, windows: [UsageWindow(id: "w", title: "W", utilization: minute == 10 ? 32 : 30, resetsAt: takenAt.addingTimeInterval(3600), duration: 5 * 3600)])
+            }
+        }
+        let engine = QuotaEngine(location: DataLocation(root: tempDir()), providers: [Script(takenAt: now)], secrets: InMemorySecretStore(), transport: StubTransport(status: 500, json: ""), hubName: "test")
+        for minute in [5, 10, 14, 15, 20] { _ = await engine.refresh(reason: "poll", now: now.addingTimeInterval(Double(minute) * 60)) }
+        let hist = await engine.history(provider: .claude, hours: 24, now: now.addingTimeInterval(20 * 60))
+        #expect(hist.map(\.at) == [now, now.addingTimeInterval(600)])
+        #expect(hist.map(\.value) == [30, 32])
+    }
 }
 
 @Suite struct HubTests {

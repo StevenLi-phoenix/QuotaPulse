@@ -99,9 +99,13 @@ public actor SampleStore {
         }
     }
 
+    /// Adds new points; one already held (same provider, window and second) is skipped.
     public func append(_ new: [Sample], now: Date = Date()) {
         ensureLoaded()
-        samples.append(contentsOf: new)
+        if let oldest = new.map(\.at).min() {
+            var seen = Set(samples.filter { $0.at >= oldest.addingTimeInterval(-1) }.map(\.identity))
+            samples.append(contentsOf: new.filter { seen.insert($0.identity).inserted })
+        }
         prune(now: now)
         dirty = true
     }
