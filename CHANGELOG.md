@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Fixed
+- The Mac deletes device logs older than 14 days instead of keeping them forever.
 - Claude 20x tier (`default_claude_max_20x`) is labelled "Ultra".
 - A Mac whose fetch fails no longer replaces another Mac's newer good reading in iCloud.
 - A gateway reading reused across polls is sampled once, at the time it was taken, so burn rates and confidence are no longer built from copies.
