@@ -276,6 +276,27 @@ import Testing
         #expect(store.devices()[0].lastError == "fetch status=500")
     }
 
+    @Test func hubStoreDeletesDayFilesPastRetention() throws {
+        let store = TelemetryStore(root: tempDir())
+        func send(_ device: String, daysAgo: Double) throws {
+            let at = now.addingTimeInterval(-daysAgo * 86400)
+            let e = TelemetryEvent(ts: at, level: "info", category: "app", event: "launch", device: device, app: "1", platform: "iOS")
+            _ = try store.ingest(lines: [Substring(e.encodedLine())], identity: DeviceIdentity(name: device, appVersion: "1", platform: "iOS"), now: at)
+        }
+        func files(_ device: String) -> [String] {
+            ((try? FileManager.default.contentsOfDirectory(atPath: store.root.appendingPathComponent(device).path)) ?? []).sorted()
+        }
+        try send("retired", daysAgo: 40)
+        try send("phone", daysAgo: 15)
+        let note = store.root.appendingPathComponent("phone/notes.txt")
+        try Data("mine".utf8).write(to: note)
+        try send("phone", daysAgo: 14)
+        try send("phone", daysAgo: 0)
+        #expect(files("phone") == ["2026-10-02.log", "2026-10-16.log", "notes.txt"], "14 days stay, and only day files are touched")
+        #expect(files("retired").isEmpty, "a device that stopped reporting is cleaned up too")
+        #expect(store.devices().map(\.name) == ["phone", "retired"], "the device list keeps its last heartbeat")
+    }
+
     @Test func routerAcceptsAuthenticatedPostOnly() async throws {
         let store = TelemetryStore(root: tempDir())
         let router = HubRouter(token: "secret", hubName: "mini", snapshot: { .empty }, history: { _, _ in [] },

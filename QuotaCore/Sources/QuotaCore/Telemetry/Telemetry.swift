@@ -217,7 +217,12 @@ public struct TelemetryStore: Sendable {
     }
 
     public let root: URL
-    public init(root: URL) { self.root = root }
+    /// Day files older than this are deleted on the next upload from any device.
+    public let retentionDays: Int
+    public init(root: URL, retentionDays: Int = 14) {
+        self.root = root
+        self.retentionDays = retentionDays
+    }
 
     public var indexURL: URL { root.appendingPathComponent("devices.json") }
 
@@ -259,7 +264,29 @@ public struct TelemetryStore: Sendable {
         if let (msg, at) = lastError { rec.lastError = msg; rec.lastErrorAt = at }
         index[identity.folderName] = rec
         try FileIO.writeAtomically(try JSON.prettyEncoder.encode(index), to: indexURL)
+        prune(now: now)
         return accepted
+    }
+
+    /// Deletes every device's day files from before the retention period, including devices that stopped reporting.
+    private func prune(now: Date) {
+        let oldest = Self.dayFile(for: now.addingTimeInterval(-Double(retentionDays) * 86400))
+        let fm = FileManager.default
+        var removed = 0
+        for dir in (try? fm.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? [] where dir.hasDirectoryPath {
+            for f in (try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? [] {
+                let name = f.lastPathComponent
+                guard name.wholeMatch(of: /\d{4}-\d{2}-\d{2}\.log/) != nil, name < oldest else { continue }
+                do { try fm.removeItem(at: f); removed += 1 } catch {
+                    QPLog.hub.error("telemetry prune failed for \(name, privacy: .public): \(error.localizedDescription, privacy: .public)")
+                }
+            }
+        }
+        if removed > 0 { QPLog.hub.notice("telemetry: deleted \(removed) day files from before \(oldest, privacy: .public)") }
+    }
+
+    private static func dayFile(for date: Date) -> String {
+        FileLogger.fileName(for: date).replacingOccurrences(of: "quotapulse-", with: "")
     }
 }
 

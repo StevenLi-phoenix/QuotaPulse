@@ -126,7 +126,7 @@ All need `Authorization: Bearer <token>`. The token lives in the Mac's Keychain 
 
 ## Telemetry & diagnostics
 
-The iPhone and Watch apps keep a JSON Lines log (`Documents/Logs/quotapulse-YYYY-MM-DD.log`, 10 MB cap, visible in the Files app) with pairing, hub fetch latency/status, background refresh, WatchConnectivity, widget reloads and forecast summaries, plus MetricKit crash/hang payloads under `Documents/Diagnostics`. On a device with a direct connection, every refresh pushes the unsent lines to the hub (`POST /v1/telemetry`, same bearer token); logs don't go through iCloud, and without a direct connection they stay on the device. The Mac stores them under `…/QuotaPulse/telemetry/<device>/YYYY-MM-DD.log` and shows every device's last heartbeat, version and last error under **Hub & Devices → Devices**. iOS **Settings → Diagnostics** can also export everything as a zip.
+The iPhone and Watch apps keep a JSON Lines log (`Documents/Logs/quotapulse-YYYY-MM-DD.log`, 10 MB cap, visible in the Files app) with pairing, hub fetch latency/status, background refresh, WatchConnectivity, widget reloads and forecast summaries, plus MetricKit crash/hang payloads under `Documents/Diagnostics`. On a device with a direct connection, every refresh pushes the unsent lines to the hub (`POST /v1/telemetry`, same bearer token); logs don't go through iCloud, and without a direct connection they stay on the device. The Mac stores them under `…/QuotaPulse/telemetry/<device>/YYYY-MM-DD.log`, keeps 14 days, and shows every device's last heartbeat, version and last error under **Hub & Devices → Devices**. iOS **Settings → Diagnostics** can also export everything as a zip.
 
 ## Development
 
