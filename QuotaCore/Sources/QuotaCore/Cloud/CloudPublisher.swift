@@ -105,10 +105,12 @@ public actor CloudPublisher {
                     continue
                 }
                 // A failed fetch is stamped `now` but only carries our last good numbers: it must not replace another Mac's
-                // successful reading that is newer than those numbers.
+                // successful reading that is newer than those numbers. Once that Mac has missed two heartbeats it is off or asleep,
+                // and our error goes up so readers see that nobody is reading.
                 if p.status.isError, let theirs = current[CloudPayload.providerRecord(p.id)], theirs.hubName != snapshot.hubName,
                    let reading = try? theirs.decode(ProviderSnapshot.self), reading.status.isOK,
-                   reading.fetchedAt > (p.lastSuccessAt ?? .distantPast) {
+                   reading.fetchedAt > (p.lastSuccessAt ?? .distantPast),
+                   now.timeIntervalSince(theirs.generatedAt) <= 2 * policy.heartbeat {
                     QPLog.cloud.notice("kept \(p.id.rawValue, privacy: .public): our fetch failed, \(theirs.hubName, privacy: .public) has a newer good reading")
                     continue
                 }

@@ -247,6 +247,23 @@ private func publisher(_ store: FakeCloudStore, samples: [Sample] = []) -> Cloud
         #expect(try #require(solo.records["provider.claude"]).decode(ProviderSnapshot.self).status.isOK == false)
     }
 
+    @Test func aFailingMacsErrorShowsOnceTheOtherMacStopsPublishing() async throws {
+        let store = FakeCloudStore()
+        await publisher(store).publish(snapshot(at: now, util: 40, hub: "studio"), now: now)
+        // "studio" is switched off. "mini" keeps failing: its error must not stay hidden behind a reading nobody updates.
+        let mini = publisher(store)
+        func fail(at t: Date) async {
+            var failing = snapshot(at: t, util: 10, hub: "mini")
+            failing.providers[0].status = .expired("Claude token expired")
+            failing.providers[0].lastSuccessAt = now.addingTimeInterval(-3600)
+            await mini.publish(failing, now: t)
+        }
+        await fail(at: now.addingTimeInterval(20 * 60))
+        #expect(try #require(store.records["provider.claude"]).hubName == "studio")
+        await fail(at: now.addingTimeInterval(40 * 60))
+        #expect(try #require(store.records["provider.claude"]).hubName == "mini")
+    }
+
     @Test func anIdleMacDoesNotWriteEveryPollButKeepsAHeartbeat() async {
         let store = FakeCloudStore()
         let pub = publisher(store)
