@@ -212,31 +212,102 @@ import Testing
         #expect(closed)
     }
 
-    @Test func theOldestConnectionIsDroppedPastTheCap() async throws {
-        let port = UInt16.random(in: 40000...60000)
-        let server = HubServer(port: port, exposeOnNetwork: false, router: router(), maxConnections: 2)
+    /// A raw client connection that records what the hub answered and whether it closed the connection.
+    final class RawClient: Sendable {
+        let conn: NWConnection
+        private let state = OSAllocatedUnfairLock(initialState: (reply: Data(), closed: false))
+        var closed: Bool { state.withLock { $0.closed } }
+        var reply: String { String(decoding: state.withLock { $0.reply }, as: UTF8.self) }
+
+        init(host: NWEndpoint.Host = "127.0.0.1", port: UInt16, send text: String) {
+            conn = NWConnection(host: host, port: NWEndpoint.Port(rawValue: port)!, using: .tcp)
+            conn.start(queue: DispatchQueue(label: "test.raw"))
+            send(text)
+            receive()
+        }
+        func send(_ text: String) { conn.send(content: Data(text.utf8), completion: .idempotent) }
+        private func receive() {
+            conn.receive(minimumIncompleteLength: 1, maximumLength: 65536) { [weak self] data, _, isComplete, error in
+                guard let self else { return }
+                let done = isComplete || error != nil
+                self.state.withLock { if let data { $0.reply.append(data) }; if done { $0.closed = true } }
+                if !done { self.receive() }
+            }
+        }
+        func wait(_ condition: (RawClient) -> Bool) async throws -> Bool {
+            for _ in 0..<100 { if condition(self) { return true }; try await Task.sleep(for: .milliseconds(20)) }
+            return condition(self)
+        }
+    }
+
+    static let half = "GET /v1/health HT"
+    /// Below the system's ephemeral range (49152 and up), where another connection may already hold the port.
+    static func port() -> UInt16 { .random(in: 20000...40000) }
+
+    @Test func theOldestPendingConnectionIsDroppedPastTheCap() async throws {
+        let port = Self.port()
+        let server = HubServer(port: port, exposeOnNetwork: false, router: router(), maxPendingConnections: 2)
         try server.start()
         defer { server.stop() }
         try await Task.sleep(for: .milliseconds(300))
-        let q = DispatchQueue(label: "test.cap")
-        let closed = OSAllocatedUnfairLock(initialState: Set<Int>())
-        var conns: [NWConnection] = []
-        for i in 0..<3 {
-            let conn = NWConnection(host: "127.0.0.1", port: NWEndpoint.Port(rawValue: port)!, using: .tcp)
-            conn.start(queue: q)
-            conn.send(content: Data("GET /v1/health HT".utf8), completion: .idempotent)
-            conn.receive(minimumIncompleteLength: 1, maximumLength: 1024) { _, _, isComplete, error in
-                if isComplete || error != nil { closed.withLock { _ = $0.insert(i) } }
-            }
-            conns.append(conn)
+        var stalled: [RawClient] = []
+        for _ in 0..<3 {
+            stalled.append(RawClient(port: port, send: Self.half))
             try await Task.sleep(for: .milliseconds(200)) // the server must see them in this order
         }
-        #expect(closed.withLock { $0 } == [0])
+        #expect(stalled.map(\.closed) == [true, false, false])
         // A full hub still answers a real client, and finished connections free their place.
         let client = HubClient(pairing: HubPairing(baseURL: URL(string: "http://127.0.0.1:\(port)")!, token: "secret", hubName: "mini"))
         for _ in 0..<5 { #expect(try await client.health().ok) }
-        #expect(closed.withLock { $0 } == [0, 1], "the last stalled connection fits beside one real client")
-        conns.forEach { $0.cancel() }
+        #expect(stalled.map(\.closed) == [true, true, false], "the last stalled connection fits beside one real client")
+        stalled.forEach { $0.conn.cancel() }
+    }
+
+    @Test func aFloodDoesNotDropAConnectionThatPresentedTheToken() async throws {
+        let port = Self.port()
+        let server = HubServer(port: port, exposeOnNetwork: false, router: router(), maxPendingConnections: 4)
+        try server.start()
+        defer { server.stop() }
+        try await Task.sleep(for: .milliseconds(300))
+        // A paired device on a slow link: its headers have arrived, its body is still on the way.
+        let device = RawClient(port: port, send: "GET /v1/health HTTP/1.1\r\nAuthorization: Bearer secret\r\nContent-Length: 4\r\n\r\nab")
+        try await Task.sleep(for: .milliseconds(200))
+        let flood = (0..<20).map { _ in RawClient(port: port, send: Self.half) }
+        #expect(try await flood[0].wait { _ in flood.filter(\.closed).count >= 16 })
+        #expect(!device.closed)
+        device.send("cd")
+        #expect(try await device.wait { $0.reply.hasPrefix("HTTP/1.1 200") })
+        flood.forEach { $0.conn.cancel() }
+    }
+
+    @Test func aFloodFromOneHostDoesNotDropAnotherHostsConnection() async throws {
+        let port = Self.port()
+        let server = HubServer(port: port, exposeOnNetwork: false, router: router(), maxPendingConnections: 4)
+        try server.start()
+        defer { server.stop() }
+        try await Task.sleep(for: .milliseconds(300))
+        // Its token hasn't arrived yet, so only its address tells it from the flood.
+        let device = RawClient(host: "::1", port: port, send: Self.half)
+        try await Task.sleep(for: .milliseconds(200))
+        let flood = (0..<20).map { _ in RawClient(port: port, send: Self.half) }
+        #expect(try await flood[0].wait { _ in flood.filter(\.closed).count >= 16 })
+        #expect(!device.closed)
+        device.send("TP/1.1\r\nAuthorization: Bearer secret\r\n\r\n")
+        #expect(try await device.wait { $0.reply.hasPrefix("HTTP/1.1 200") })
+        flood.forEach { $0.conn.cancel() }
+    }
+
+    @Test func aWrongTokenIsAnsweredBeforeTheBodyArrives() async throws {
+        let port = Self.port()
+        let server = HubServer(port: port, exposeOnNetwork: false, router: router())
+        try server.start()
+        defer { server.stop() }
+        try await Task.sleep(for: .milliseconds(300))
+        let c = RawClient(port: port, send: "POST /v1/telemetry HTTP/1.1\r\nAuthorization: Bearer nope\r\nContent-Length: 1000\r\n\r\n")
+        #expect(try await c.wait { $0.reply.hasPrefix("HTTP/1.1 401") && $0.closed })
+        // Headers that never end are cut off too.
+        let endless = RawClient(port: port, send: "GET / HTTP/1.1\r\nX: " + String(repeating: "a", count: 200_000))
+        #expect(try await endless.wait { $0.closed })
     }
 }
 

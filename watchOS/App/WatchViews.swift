@@ -45,15 +45,19 @@ struct WatchProviderRow: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            if let w = provider.primaryWindow {
-                UsageRing(percent: w.currentUtilization(now: now), color: (provider.health(now: now) ?? .calm).color, lineWidth: 4, showsLabel: false).frame(width: 30, height: 30)
+            if let w = provider.primaryWindow(now: now) {
+                if w.isUnread(now: now) {
+                    Circle().stroke(.quaternary, lineWidth: 4).frame(width: 30, height: 30)
+                } else {
+                    UsageRing(percent: w.currentUtilization(now: now), color: (provider.health(now: now) ?? .calm).color, lineWidth: 4, showsLabel: false).frame(width: 30, height: 30)
+                }
             } else {
                 ProviderGlyph(provider, size: 26)
             }
             VStack(alignment: .leading, spacing: 1) {
                 Text(provider.localizedName).font(.headline)
-                if let w = provider.primaryWindow {
-                    Text("\(QuotaFormat.percent(w.currentUtilization(now: now))) · \(Present.resetShort(w, now: now))").font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                if let w = provider.primaryWindow(now: now) {
+                    Text("\(Present.percentText(w, now: now)) · \(Present.resetShort(w, now: now))").font(.caption2).foregroundStyle(.secondary).lineLimit(1)
                 } else if let b = provider.balance {
                     Text(b.formatted).font(.caption2).foregroundStyle(.secondary)
                 }
