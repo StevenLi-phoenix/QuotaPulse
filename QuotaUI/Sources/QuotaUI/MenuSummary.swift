@@ -12,13 +12,13 @@ public enum MenuSummary {
         public var id: String
         /// Window title from the provider ("5-hour", "Weekly", "Opus"), or "Balance" / "Extra usage".
         public var title: String
-        /// "62%", "¥23.45", "$3.20 / $50".
+        /// "62%", "¥23.45", "$3.20 / $50", or "—" for a window not read since it reset.
         public var value: String
-        /// 0…100 for the colour ramp; nil for money rows.
+        /// 0…100 for the colour ramp; nil for money rows and unknown percents.
         public var percent: Double?
         /// Reset countdown ("2h 14m"), "Fresh" once a rolling window cleared, or "—" when unknown.
         public var reset: String
-        /// False for a window the API currently omits; drawn dimmed.
+        /// False for a window the API currently omits or that hasn't been read since it reset; drawn dimmed.
         public var isReported: Bool
     }
 
@@ -45,13 +45,13 @@ public enum MenuSummary {
         var lines: [Line] = []
         // `displayWindows` keeps Codex's not-reported placeholder rows and hides not-applicable ones.
         for w in provider.displayWindows {
-            let used = w.currentUtilization(now: now)
+            let known = w.isReported && !w.isUnread(now: now)
             lines.append(Line(id: "\(provider.id.rawValue).\(w.id)",
                               title: w.localizedTitle,
-                              value: QuotaFormat.percent(used),
-                              percent: w.isReported ? used : nil,
+                              value: Present.percentText(w, now: now),
+                              percent: known ? w.currentUtilization(now: now) : nil,
                               reset: Present.resetShort(w, now: now),
-                              isReported: w.isReported))
+                              isReported: known))
         }
         if let balance = provider.balance {
             lines.append(Line(id: "\(provider.id.rawValue).balance",

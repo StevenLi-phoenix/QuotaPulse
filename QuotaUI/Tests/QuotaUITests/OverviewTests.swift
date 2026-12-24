@@ -26,6 +26,23 @@ import QuotaCore
         #expect(Present.outText(window: w, forecast: f, now: now) == L("Limit reached"))
     }
 
+    @Test func aWindowThatResetAfterItsReadingDropsTheOldCyclesNumbers() {
+        // Codex weekly read at 95% two days ago; it reset an hour ago and nothing has been read since.
+        let old = window(95, resetsIn: -3600, duration: 7 * 86400)
+        let f = Forecast(confidence: .high, rate: 1.2, projectedAtReset: 100, exhaustionAt: now.addingTimeInterval(1800), paceDelta: 20)
+        let p = ProviderSnapshot(id: .codex, fetchedAt: now.addingTimeInterval(-2 * 86400), windows: [old], forecasts: ["w": f])
+        let w = p.windows[0]
+        let line = MenuSummary.group(for: p, now: now).lines[0]
+        #expect(line.value == "—" && line.percent == nil && !line.isReported)
+        #expect(p.health(now: now) == nil)
+        let status = MenuBarStatus.make(snapshot: QuotaSnapshot(generatedAt: now, hubName: "m", providers: [p]), now: now)
+        #expect(status.bars.map(\.kind) == [.noData])
+        #expect(status.tooltip.contains(L("Out of date")) && !status.tooltip.contains("%"))
+        #expect(Present.outText(window: w, forecast: f, now: now) == nil)
+        #expect(Present.forecastText(window: w, forecast: f, now: now) == nil)
+        #expect(WindowRow(window: w, forecast: f, now: now).forecast == nil)
+    }
+
     @Test func lowUsageThatRunsOutBeforeResetIsNotGreen() {
         // Codex weekly: 16% used, but the forecast runs out tomorrow.
         let w = window(16, resetsIn: 6 * 86400, duration: 7 * 86400)

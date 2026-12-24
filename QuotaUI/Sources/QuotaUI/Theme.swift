@@ -66,7 +66,7 @@ public enum UsageLevel: Sendable, Comparable {
         if window.isExhausted(now: now) { self = .critical; return }
         var level = UsageLevel(percent: used)
         if case .awaitingFirstUse = window.phase(now: now) { self = level; return }
-        if let f = forecast, f.confidence != .insufficient {
+        if let f = forecast, f.confidence != .insufficient, !window.hasResetSinceReading(now: now) {
             if f.willExhaustBeforeReset {
                 level = max(level, f.confidence == .low ? .warm : .hot)
             } else if (f.paceDelta ?? 0) >= Present.paceTolerance {
@@ -98,7 +98,7 @@ public enum UsageLevel: Sendable, Comparable {
 public extension ProviderSnapshot {
     /// Worst health across the reported windows (drives the header ring); nil when there are none.
     func health(now: Date = Date()) -> UsageLevel? {
-        reportedWindows.map { UsageLevel(window: $0, forecast: forecasts[$0.id], now: now) }.max()
+        reportedWindows.filter { !$0.isUnread(now: now) }.map { UsageLevel(window: $0, forecast: forecasts[$0.id], now: now) }.max()
     }
 
     /// Sparkline scale: percent windows draw on 0–100, balances (money, credits) on their own range.
@@ -124,6 +124,11 @@ public enum QPDesign {
 // MARK: - Presentation helpers (pure, testable-by-eye strings)
 
 public enum Present {
+    /// The used share, or "—" when the window reset after its last reading and the running cycle hasn't been read yet.
+    public static func percentText(_ window: UsageWindow, now: Date = Date()) -> String {
+        window.isUnread(now: now) ? "—" : QuotaFormat.percent(window.currentUtilization(now: now))
+    }
+
     public static func resetText(_ window: UsageWindow, now: Date = Date()) -> String {
         if !window.isReported { return L("Not reported by Codex API (known bug)") }
         switch window.phase(now: now) {
@@ -171,7 +176,7 @@ public enum Present {
     /// forecast runs out before the reset, nil otherwise.
     public static func outText(window: UsageWindow, forecast: Forecast?, now: Date = Date()) -> String? {
         if window.isExhausted(now: now) { return L("Limit reached") }
-        guard let f = forecast, f.willExhaustBeforeReset, let ex = f.exhaustionAt, ex > now else { return nil }
+        guard !window.hasResetSinceReading(now: now), let f = forecast, f.willExhaustBeforeReset, let ex = f.exhaustionAt, ex > now else { return nil }
         return String(localized: "Out \(whenText(ex, now: now))", bundle: .module)
     }
 
@@ -179,6 +184,7 @@ public enum Present {
     public static func forecastText(window: UsageWindow, forecast: Forecast?, now: Date = Date()) -> String? {
         // Nothing to forecast once the quota is gone: say so instead of predicting a run-out that already happened.
         if window.isExhausted(now: now) { return exhaustedText(window, now: now) }
+        if window.hasResetSinceReading(now: now) { return nil }
         guard let f = forecast, f.confidence != .insufficient else {
             return (forecast?.sampleCount ?? 0) > 0 ? L("Learning your pace…") : nil
         }
