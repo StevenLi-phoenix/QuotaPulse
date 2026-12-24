@@ -8,6 +8,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 - Claude 20x tier (`default_claude_max_20x`) is labelled "Ultra".
 - A Mac whose fetch fails no longer replaces another Mac's newer good reading in iCloud.
+- A gateway reading reused across polls is sampled once, at the time it was taken, so burn rates and confidence are no longer built from copies.
+- The hub drops a connection that is still open after 30 seconds, so stalled clients no longer pile up.
+- The hub ignores a malformed `Content-Length` instead of crashing the app.
 - Codex Pro Lite (`plan_type: prolite`) has no 5-hour window: the row is hidden instead of a "known bug" placeholder (also for stale reader snapshots), and the plan badge reads "Pro Lite".
 
 ## [0.5.5] - 2026-11-27

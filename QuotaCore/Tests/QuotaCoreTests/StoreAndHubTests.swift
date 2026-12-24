@@ -1,4 +1,6 @@
 import Foundation
+import Network
+import os
 import Testing
 @testable import QuotaCore
 
@@ -83,6 +85,42 @@ import Testing
         let hist = await engine.history(provider: .claude, hours: 24, now: now.addingTimeInterval(20 * 60))
         #expect(hist.count == 2)
     }
+
+    @Test func aReusedReadingIsSampledOnceAtTheTimeItWasTaken() async throws {
+        // What a gateway reading looks like to the engine: the same reading, taken 5 minutes before the first poll, on every poll.
+        struct Reused: UsageProvider {
+            let descriptor = ProviderDescriptor(id: .claude, defaultEnabled: true)
+            let takenAt: Date
+            func fetch(_ context: FetchContext) async throws -> ProviderSnapshot {
+                ProviderSnapshot(id: .claude, fetchedAt: takenAt, windows: [UsageWindow(id: "w", title: "W", utilization: 30, resetsAt: takenAt.addingTimeInterval(3600), duration: 5 * 3600)])
+            }
+        }
+        let takenAt = now.addingTimeInterval(-300)
+        let engine = QuotaEngine(location: DataLocation(root: tempDir()), providers: [Reused(takenAt: takenAt)], secrets: InMemorySecretStore(), transport: StubTransport(status: 500, json: ""), hubName: "test")
+        for minute in 0..<3 { _ = await engine.refresh(reason: "poll", now: now.addingTimeInterval(Double(minute) * 60)) }
+        #expect(await engine.sampleCount() == 1)
+        let hist = await engine.history(provider: .claude, hours: 24, now: now.addingTimeInterval(120))
+        #expect(hist.map(\.at) == [takenAt])
+    }
+
+    @Test func aReusedReadingIsNotSampledAgainAfterALocalReadOrAFailure() async throws {
+        // The gateway drops out for a poll, so the Mac reads for itself (or fails), then the same gateway reading is served again.
+        struct Script: UsageProvider {
+            let descriptor = ProviderDescriptor(id: .claude, defaultEnabled: true)
+            let takenAt: Date
+            func fetch(_ ctx: FetchContext) async throws -> ProviderSnapshot {
+                let minute = Int(ctx.now.timeIntervalSince(takenAt) / 60)
+                if minute == 15 { throw ProviderError.unauthorized("no") }
+                let at = minute == 10 ? ctx.now : takenAt
+                return ProviderSnapshot(id: .claude, fetchedAt: at, windows: [UsageWindow(id: "w", title: "W", utilization: minute == 10 ? 32 : 30, resetsAt: takenAt.addingTimeInterval(3600), duration: 5 * 3600)])
+            }
+        }
+        let engine = QuotaEngine(location: DataLocation(root: tempDir()), providers: [Script(takenAt: now)], secrets: InMemorySecretStore(), transport: StubTransport(status: 500, json: ""), hubName: "test")
+        for minute in [5, 10, 14, 15, 20] { _ = await engine.refresh(reason: "poll", now: now.addingTimeInterval(Double(minute) * 60)) }
+        let hist = await engine.history(provider: .claude, hours: 24, now: now.addingTimeInterval(20 * 60))
+        #expect(hist.map(\.at) == [now, now.addingTimeInterval(600)])
+        #expect(hist.map(\.value) == [30, 32])
+    }
 }
 
 @Suite struct HubTests {
@@ -151,6 +189,27 @@ import Testing
         let bad = HubClient(pairing: HubPairing(baseURL: URL(string: "http://127.0.0.1:\(port)")!, token: "x", hubName: "mini"))
         await #expect(throws: HubClient.ClientError.self) { try await bad.snapshot() }
         server.stop()
+    }
+
+    @Test func aStalledConnectionIsDropped() async throws {
+        let port = UInt16.random(in: 40000...60000)
+        let server = HubServer(port: port, exposeOnNetwork: false, router: router(), connectionTimeout: 0.5)
+        try server.start()
+        defer { server.stop() }
+        try await Task.sleep(for: .milliseconds(300))
+        // Half a request line and then silence: the server must close the connection on its own.
+        let conn = NWConnection(host: "127.0.0.1", port: NWEndpoint.Port(rawValue: port)!, using: .tcp)
+        let q = DispatchQueue(label: "test.stalled")
+        conn.start(queue: q)
+        conn.send(content: Data("GET /v1/health HT".utf8), completion: .idempotent)
+        let closed: Bool = await withCheckedContinuation { cont in
+            let once = OSAllocatedUnfairLock(initialState: false)
+            func finish(_ v: Bool) { if once.withLock({ let was = $0; $0 = true; return !was }) { cont.resume(returning: v) } }
+            conn.receive(minimumIncompleteLength: 1, maximumLength: 1024) { _, _, isComplete, error in finish(isComplete || error != nil) }
+            q.asyncAfter(deadline: .now() + 5) { finish(false) }
+        }
+        conn.cancel()
+        #expect(closed)
     }
 }
 
@@ -240,6 +299,9 @@ import Testing
         let req = HTTPParser.parse(full)
         #expect(req?.method == "POST")
         #expect(req?.body == Data("hello".utf8))
+        let negative = HTTPParser.parse(Data("GET / HTTP/1.1\r\nContent-Length: -1\r\n\r\nabc".utf8))
+        #expect(negative?.method == "GET")
+        #expect(negative?.body.isEmpty == true)
     }
 
     @Test func clientUploadsAndAdvancesCursor() async throws {
