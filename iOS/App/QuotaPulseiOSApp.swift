@@ -62,6 +62,18 @@ struct RootView: View {
         }
         .tint(Color(hex: 0xD97757))
         .sheet(isPresented: $showSettings) { NavigationStack { SettingsView() } }
+        .alert(L("Connect to this hub?"), isPresented: Binding(get: { model.linkedPairing != nil }, set: { if !$0 { model.linkedPairing = nil } }),
+               presenting: model.linkedPairing) { p in
+            Button(L("Connect")) { model.pair(p) }
+            Button(L("Cancel"), role: .cancel) { model.logger.notice("pairing", "link.declined") }
+        } message: { p in
+            // The address, not the link's name for it: whoever made the link chose the name.
+            if let current = model.pairing {
+                Text(L("A link asks to replace \(current.baseURL.absoluteString) with \(p.baseURL.absoluteString). This device would read its numbers from there and send it its logs. Continue only if you just opened this from your own Mac."))
+            } else {
+                Text(L("A link asks to connect to \(p.baseURL.absoluteString). This device would read its numbers from there and send it its logs. Continue only if you just opened this from your own Mac."))
+            }
+        }
         .onAppear {
             // Automation hook (simulator / screenshots): QUOTAPULSE_START_ROUTE=provider/claude | settings
             if let route = ProcessInfo.processInfo.environment["QUOTAPULSE_START_ROUTE"] {

@@ -16,6 +16,8 @@ final class ClientModel: NSObject {
 
     private(set) var snapshot: QuotaSnapshot
     private(set) var pairing: HubPairing?
+    /// From an opened link, waiting for the user to accept it. Any app or web page can open one, so it never pairs on its own.
+    var linkedPairing: HubPairing?
     private(set) var isRefreshing = false
     private(set) var lastError: String?
     private(set) var source: SnapshotSource?
@@ -101,7 +103,9 @@ final class ClientModel: NSObject {
     }
 
     func handle(url: URL) {
-        if let p = HubPairing.parse(url) { pair(p) }
+        guard let p = HubPairing.parse(url) else { return }
+        logger.notice("pairing", "link.opened", ["url": p.baseURL.absoluteString])
+        linkedPairing = p
     }
 
     /// Validates a pairing by hitting /v1/health; returns an error message or nil.
