@@ -253,10 +253,17 @@ public struct UsageWindow: Codable, Sendable, Identifiable, Hashable {
         return readAt < resetsAt && resetsAt <= now
     }
 
-    /// Utilization as it stands now: a window that reset after it was read, or a rolling one past its reset, has been cleared.
+    /// A fixed-cadence window whose cycle turned over after it was read: what the running cycle has used is unknown until the
+    /// next reading, so the UI prints "—" (`Present.percentText`), not a number. A rolling window past its reset is "Fresh" instead.
+    public func isUnread(now: Date = Date()) -> Bool {
+        resetSemantics == .fixedCadence && isReported && hasResetSinceReading(now: now)
+    }
+
+    /// Utilization as it stands now: a rolling window past its reset has been cleared. An unread window (`isUnread`) counts as
+    /// 0 so it never outranks one with a real reading; don't print that number.
     public func currentUtilization(now: Date = Date()) -> Double {
         if case .awaitingFirstUse = phase(now: now) { return 0 }
-        return hasResetSinceReading(now: now) ? 0 : utilization
+        return isUnread(now: now) ? 0 : utilization
     }
 }
 
@@ -433,7 +440,8 @@ public struct ProviderSnapshot: Codable, Sendable, Identifiable, Hashable {
 
     /// Same as `primaryWindow`, evaluated at `now` (tests pass a fixed clock so fixture reset dates never rot).
     public func primaryWindow(now: Date) -> UsageWindow? {
-        reportedWindows.max(by: { $0.currentUtilization(now: now) < $1.currentUtilization(now: now) })
+        let windows = reportedWindows, read = windows.filter { !$0.isUnread(now: now) }
+        return (read.isEmpty ? windows : read).max(by: { $0.currentUtilization(now: now) < $1.currentUtilization(now: now) })
     }
 
     /// Windows that carry real numbers (placeholders excluded).
@@ -454,10 +462,12 @@ public struct ProviderSnapshot: Codable, Sendable, Identifiable, Hashable {
         id == .codex && (account?.plan?.lowercased().hasPrefix("pro") ?? false)
     }
 
-    /// Head-line percentage: highest window utilization, or balance-derived "pressure" (nil when unknown).
-    public var headlinePercent: Double? {
-        if let w = primaryWindow { return w.currentUtilization() }
-        return nil
+    /// Head-line percentage: highest window utilization (nil when unknown).
+    public var headlinePercent: Double? { headlinePercent(now: Date()) }
+
+    public func headlinePercent(now: Date) -> Double? {
+        guard let w = primaryWindow(now: now), !w.isUnread(now: now) else { return nil }
+        return w.currentUtilization(now: now)
     }
 
     /// Primary window first, then the rest in their natural order.

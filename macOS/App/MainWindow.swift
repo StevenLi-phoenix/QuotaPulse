@@ -186,10 +186,10 @@ struct ForecastTable: View {
                 }
                 .font(.caption)
                 ForEach(provider.displayWindows) { w in
-                    let f = provider.forecasts[w.id]
+                    let f = w.hasResetSinceReading() ? nil : provider.forecasts[w.id]
                     GridRow {
                         Text(w.localizedTitle).foregroundStyle(w.isReported ? .primary : .tertiary)
-                        Text(w.isReported ? QuotaFormat.percent(w.currentUtilization()) : L("n/a")).monospacedDigit()
+                        Text(w.isReported ? Present.percentText(w) : L("n/a")).monospacedDigit()
                         Text(f.map { QuotaFormat.rate($0.rate) } ?? "—").monospacedDigit()
                         Text(f?.projectedAtReset.map { QuotaFormat.percent($0) } ?? "—").monospacedDigit()
                         Text(confidence(f))

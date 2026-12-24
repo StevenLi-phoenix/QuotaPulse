@@ -192,7 +192,7 @@ import Testing
         #expect(abs((f.projectedAtReset ?? 0) - expectedProjected) < 0.01)
     }
 
-    @Test func aFixedWindowThatResetAfterItsReadingReadsZero() throws {
+    @Test func aFixedWindowThatResetAfterItsReadingIsUnread() throws {
         // Read on Friday at 95 %, the weekly reset passed an hour ago, and nothing has been read since (Mac asleep).
         let readAt = now.addingTimeInterval(-2 * 86400), reset = now.addingTimeInterval(-3600)
         let weekly = UsageWindow(id: "secondary", title: "Weekly", utilization: 95, resetsAt: reset, duration: 7 * 86400, resetSemantics: .fixedCadence)
@@ -205,11 +205,32 @@ import Testing
         let failedDecoded = try JSON.decoder.decode(ProviderSnapshot.self, from: try JSON.encoder.encode(failed))
         for p in [snap, decoded, failed, failedDecoded] {
             let w = try #require(p.windows.first)
-            #expect(w.currentUtilization(now: reset.addingTimeInterval(-60)) == 95, "still the running cycle")
-            #expect(w.currentUtilization(now: now) == 0)
+            #expect(!w.isUnread(now: reset.addingTimeInterval(-60)), "still the running cycle")
+            #expect(p.headlinePercent(now: reset.addingTimeInterval(-60)) == 95)
+            #expect(w.isUnread(now: now))
             #expect(w.effectiveResetsAt(now: now) == reset.addingTimeInterval(7 * 86400))
-            #expect(p.primaryWindow(now: now)?.currentUtilization(now: now) == 0)
+            #expect(p.headlinePercent(now: now) == nil, "unknown, neither 95 nor 0")
+            let samples = (0..<12).map { Sample(provider: .codex, window: "secondary", at: readAt.addingTimeInterval(Double($0 - 12) * 1800), value: 80 + Double($0), resetsAt: reset) }
+            #expect(ForecastEngine.forecast(window: w, samples: samples, now: now).confidence == .insufficient)
         }
+    }
+
+    @Test func aReadWindowOutranksAnUnreadOne() {
+        // The 5-hour window reset since the reading; the weekly one is still in its cycle, at 0 %.
+        let read = UsageWindow(id: "weekly", title: "Weekly", utilization: 0, resetsAt: now.addingTimeInterval(86400), duration: 7 * 86400)
+        let unread = UsageWindow(id: "five", title: "5-hour", utilization: 90, resetsAt: now.addingTimeInterval(-60), duration: 5 * 3600)
+        for windows in [[read, unread], [unread, read]] {
+            let p = ProviderSnapshot(id: .codex, fetchedAt: now.addingTimeInterval(-3600), windows: windows)
+            #expect(p.primaryWindow(now: now)?.id == "weekly")
+            #expect(p.headlinePercent(now: now) == 0)
+        }
+    }
+
+    @Test func aClearedRollingWindowIsFreshNotUnread() {
+        let w = UsageWindow(id: "five_hour", title: "5-hour", utilization: 90, resetsAt: now.addingTimeInterval(-60), duration: 5 * 3600, resetSemantics: .rollingFromFirstUse)
+        let p = ProviderSnapshot(id: .claude, fetchedAt: now.addingTimeInterval(-3600), windows: [w])
+        #expect(!p.windows[0].isUnread(now: now))
+        #expect(p.headlinePercent(now: now) == 0)
     }
 
     @Test func aFreshReadingWithAPastResetKeepsItsPercent() throws {
@@ -217,6 +238,7 @@ import Testing
         let w = UsageWindow(id: "primary", title: "5-hour", utilization: 20, resetsAt: now.addingTimeInterval(-600), duration: 5 * 3600, resetSemantics: .fixedCadence)
         let snap = ProviderSnapshot(id: .codex, fetchedAt: now, windows: [w])
         #expect(snap.windows[0].currentUtilization(now: now) == 20)
+        #expect(!snap.windows[0].isUnread(now: now))
         #expect(try JSON.decoder.decode(ProviderSnapshot.self, from: try JSON.encoder.encode(snap)).windows[0].currentUtilization(now: now) == 20)
     }
 

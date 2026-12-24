@@ -6,7 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Fixed
-- A Codex, OpenCode, GLM or Grok Bot window that reset after its last reading shows 0% instead of the finished cycle's percent and forecast.
+- A Codex, OpenCode, GLM or Grok Bot window that reset after its last reading shows "—" (out of date) until it is read again, instead of the finished cycle's percent and forecast.
 - Claude 20x tier (`default_claude_max_20x`) is labelled "Ultra".
 - A Mac whose fetch fails no longer replaces another Mac's newer good reading in iCloud.
 - A gateway reading reused across polls is sampled once, at the time it was taken, so burn rates and confidence are no longer built from copies.

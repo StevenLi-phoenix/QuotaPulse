@@ -32,8 +32,12 @@ import QuotaCore
         let f = Forecast(confidence: .high, rate: 1.2, projectedAtReset: 100, exhaustionAt: now.addingTimeInterval(1800), paceDelta: 20)
         let p = ProviderSnapshot(id: .codex, fetchedAt: now.addingTimeInterval(-2 * 86400), windows: [old], forecasts: ["w": f])
         let w = p.windows[0]
-        #expect(MenuSummary.group(for: p, now: now).lines.map(\.value) == ["0%"])
-        #expect(p.health(now: now) == .calm)
+        let line = MenuSummary.group(for: p, now: now).lines[0]
+        #expect(line.value == "—" && line.percent == nil && !line.isReported)
+        #expect(p.health(now: now) == nil)
+        let status = MenuBarStatus.make(snapshot: QuotaSnapshot(generatedAt: now, hubName: "m", providers: [p]), now: now)
+        #expect(status.bars.map(\.kind) == [.noData])
+        #expect(status.tooltip.contains(L("Out of date")) && !status.tooltip.contains("%"))
         #expect(Present.outText(window: w, forecast: f, now: now) == nil)
         #expect(Present.forecastText(window: w, forecast: f, now: now) == nil)
         #expect(WindowRow(window: w, forecast: f, now: now).forecast == nil)

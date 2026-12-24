@@ -54,7 +54,7 @@ public struct WidgetSmallView: View {
                     if let w = primary {
                         UsageRing(percent: w.currentUtilization(), color: UsageLevel(window: w, forecast: p.forecasts[w.id]).color, lineWidth: 6, showsLabel: false).frame(width: 52, height: 52)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(QuotaFormat.percent(w.currentUtilization())).font(.system(.title3, design: .rounded).weight(.bold)).monospacedDigit()
+                            Text(Present.percentText(w)).font(.system(.title3, design: .rounded).weight(.bold)).monospacedDigit()
                             Text(w.localizedTitle).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
                             ResetCountdown(w).font(.caption2.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1)
                         }
@@ -116,7 +116,7 @@ public struct WidgetMediumView: View {
                         } else {
                             ForEach(p.displayWindows.prefix(2)) { w in
                                 VStack(alignment: .leading, spacing: 2) {
-                                    if w.isReported {
+                                    if w.isReported, !w.isUnread() {
                                         UsageBar(percent: w.currentUtilization(), color: UsageLevel(window: w, forecast: p.forecasts[w.id]).color, height: 5)
                                     } else {
                                         Capsule().fill(.quaternary.opacity(0.5)).frame(height: 5)
@@ -124,9 +124,9 @@ public struct WidgetMediumView: View {
                                     HStack {
                                         Text(w.localizedTitle).font(.system(size: 9)).foregroundStyle(.secondary).lineLimit(1)
                                         Spacer(minLength: 2)
-                                        Text(w.isReported ? QuotaFormat.percent(w.currentUtilization()) : Present.resetShort(w))
+                                        Text(w.isReported ? Present.percentText(w) : Present.resetShort(w))
                                             .font(.system(size: 9, weight: .semibold).monospacedDigit())
-                                            .foregroundStyle(w.isReported ? .primary : .tertiary)
+                                            .foregroundStyle(w.isReported && !w.isUnread() ? .primary : .tertiary)
                                     }
                                 }
                             }
@@ -222,7 +222,7 @@ public struct AccessoryCircularView: View {
             Gauge(value: min(1, w.currentUtilization() / 100)) {
                 Image(systemName: p.symbol)
             } currentValueLabel: {
-                Text("\(Int(w.currentUtilization().rounded()))").font(.system(.body, design: .rounded).weight(.semibold))
+                Text(w.isUnread() ? "—" : "\(Int(w.currentUtilization().rounded()))").font(.system(.body, design: .rounded).weight(.semibold))
             }
             .gaugeStyle(.accessoryCircular)
             .tint(Gradient(colors: [UsageLevel.calm.color, UsageLevel.warm.color, UsageLevel.critical.color]))
@@ -255,7 +255,7 @@ public struct AccessoryRectangularView: View {
                         Text(p.localizedName).font(.caption2.weight(.semibold)).lineLimit(1)
                         Spacer(minLength: 2)
                         if let w = p.primaryWindow {
-                            Text(QuotaFormat.percent(w.currentUtilization())).font(.caption2.monospacedDigit().weight(.semibold))
+                            Text(Present.percentText(w)).font(.caption2.monospacedDigit().weight(.semibold))
                             ResetCountdown(w).font(.system(size: 9).monospacedDigit()).foregroundStyle(.secondary).frame(width: 46, alignment: .trailing)
                         } else if let b = p.balance {
                             Text(b.formatted).font(.caption2.monospacedDigit().weight(.semibold)).minimumScaleFactor(0.6)
@@ -273,7 +273,7 @@ public struct AccessoryInlineView: View {
 
     public var body: some View {
         if let p = provider, let w = p.primaryWindow {
-            Text("\(Image(systemName: p.symbol)) \(p.localizedName) \(QuotaFormat.percent(w.currentUtilization())) · \(Present.resetShort(w))")
+            Text("\(Image(systemName: p.symbol)) \(p.localizedName) \(Present.percentText(w)) · \(Present.resetShort(w))")
         } else if let p = provider, let b = p.balance {
             Text("\(Image(systemName: p.symbol)) \(p.localizedName) \(b.formatted)")
         } else {
@@ -288,7 +288,7 @@ public struct AccessoryCornerView: View {
 
     public var body: some View {
         if let p = provider, let w = p.primaryWindow {
-            Text("\(Int(w.currentUtilization().rounded()))%")
+            Text(w.isUnread() ? "—" : "\(Int(w.currentUtilization().rounded()))%")
                 .font(.system(.title3, design: .rounded).weight(.semibold))
                 .widgetCurvedLabel { Text(p.localizedName) }
                 .widgetCurvedGauge(value: min(1, w.currentUtilization() / 100))

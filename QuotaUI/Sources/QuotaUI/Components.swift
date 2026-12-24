@@ -221,22 +221,23 @@ public struct WindowRow: View {
 
     public var body: some View {
         switch window.availability {
-        case .reported: reportedBody
+        case .reported:
+            if window.isUnread(now: now) { placeholderBody } else { reportedBody }
         case .notReported: placeholderBody
         case .notApplicable: EmptyView()
         }
     }
 
-    /// Grey placeholder row for a window the API currently omits (keeps the card's shape).
+    /// Grey placeholder row for a window the API currently omits, or that hasn't been read since it reset (keeps the card's shape).
     private var placeholderBody: some View {
         VStack(alignment: .leading, spacing: compact ? 3 : 5) {
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Text(window.localizedTitle).font(compact ? .caption : .subheadline).fontWeight(.medium).foregroundStyle(.tertiary)
                 Spacer(minLength: 4)
-                Text(L("n/a")).font(.system(compact ? .caption : .subheadline, design: .rounded).weight(.semibold)).foregroundStyle(.tertiary)
+                Text(window.isReported ? Present.percentText(window, now: now) : L("n/a")).font(.system(compact ? .caption : .subheadline, design: .rounded).weight(.semibold)).foregroundStyle(.tertiary)
             }
             Capsule().fill(.quaternary.opacity(0.5)).frame(height: compact ? 5 : 7)
-            Label(Present.resetText(window, now: now), systemImage: "questionmark.circle")
+            Label((window.isReported ? L("Out of date") + " · " : "") + Present.resetText(window, now: now), systemImage: "questionmark.circle")
                 .font(.caption2).foregroundStyle(.tertiary).lineLimit(1)
         }
     }
@@ -404,7 +405,7 @@ public struct ProviderCard: View {
                     .layoutPriority(-1)
             }
             StatusBadge(snapshot.status)
-            if let p = snapshot.headlinePercent {
+            if let p = snapshot.headlinePercent(now: now) {
                 UsageRing(percent: p, color: (snapshot.health(now: now) ?? .calm).color, lineWidth: compact ? 4 : 5)
                     .frame(width: compact ? 34 : 44, height: compact ? 34 : 44)
             }

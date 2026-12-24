@@ -98,7 +98,7 @@ public enum UsageLevel: Sendable, Comparable {
 public extension ProviderSnapshot {
     /// Worst health across the reported windows (drives the header ring); nil when there are none.
     func health(now: Date = Date()) -> UsageLevel? {
-        reportedWindows.map { UsageLevel(window: $0, forecast: forecasts[$0.id], now: now) }.max()
+        reportedWindows.filter { !$0.isUnread(now: now) }.map { UsageLevel(window: $0, forecast: forecasts[$0.id], now: now) }.max()
     }
 
     /// Sparkline scale: percent windows draw on 0–100, balances (money, credits) on their own range.
@@ -124,6 +124,11 @@ public enum QPDesign {
 // MARK: - Presentation helpers (pure, testable-by-eye strings)
 
 public enum Present {
+    /// The used share, or "—" when the window reset after its last reading and the running cycle hasn't been read yet.
+    public static func percentText(_ window: UsageWindow, now: Date = Date()) -> String {
+        window.isUnread(now: now) ? "—" : QuotaFormat.percent(window.currentUtilization(now: now))
+    }
+
     public static func resetText(_ window: UsageWindow, now: Date = Date()) -> String {
         if !window.isReported { return L("Not reported by Codex API (known bug)") }
         switch window.phase(now: now) {

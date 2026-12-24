@@ -15,6 +15,8 @@ public enum ForecastEngine {
     public static func forecast(window: UsageWindow, samples: [Sample], now: Date = Date()) -> Forecast {
         // A rolling window past its reset has nothing to extrapolate: the next window hasn't started.
         if case .awaitingFirstUse = window.phase(now: now) { return .insufficient }
+        // Nor has a window that reset after its last reading: every sample belongs to the finished cycle.
+        if window.hasResetSinceReading(now: now) { return .insufficient }
         let cycle = currentCycle(samples: samples, window: window, now: now)
         guard cycle.count >= minSamples, let first = cycle.first, let last = cycle.last,
               last.at.timeIntervalSince(first.at) >= minSpan else {
