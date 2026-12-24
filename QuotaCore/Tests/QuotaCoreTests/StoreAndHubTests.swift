@@ -176,6 +176,19 @@ import Testing
         #expect(HubPairing.randomToken().count == 32)
     }
 
+    @Test func pairingLinkRefusesAnAddressThatReadsLikeAnotherHost() {
+        func parse(_ base: String) -> HubPairing? {
+            var c = URLComponents(string: "quotapulse://pair")!
+            c.queryItems = [.init(name: "url", value: base), .init(name: "token", value: "t")]
+            return HubPairing.parse(c.url!)
+        }
+        #expect(parse("http://100.64.1.2:48422")?.hubName == "100.64.1.2")
+        #expect(parse("https://gateway.example/llm/hub") != nil)
+        for bad in ["http://100.64.1.2:48422@other.example", "http://my-mac.local@other.example/", "http://", "file:///etc", "my-mac.local"] {
+            #expect(parse(bad) == nil, "\(bad)")
+        }
+    }
+
     @Test func serverEndToEnd() async throws {
         let port = UInt16.random(in: 40000...60000)
         let server = HubServer(port: port, exposeOnNetwork: false, router: router())

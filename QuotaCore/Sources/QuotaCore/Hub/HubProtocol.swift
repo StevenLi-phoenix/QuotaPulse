@@ -61,8 +61,10 @@ public struct HubPairing: Codable, Sendable, Equatable {
         guard url.scheme == HubProtocol.urlScheme, url.host == "pair",
               let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems else { return nil }
         func q(_ n: String) -> String? { items.first { $0.name == n }?.value }
-        guard let u = q("url"), let base = URL(string: u), let token = q("token"), !token.isEmpty else { return nil }
-        return HubPairing(baseURL: base, token: token, hubName: q("name") ?? base.host ?? "Hub")
+        // `http://my-mac.local@other.host` connects to other.host but reads like my-mac.local, so an address with a user part is refused.
+        guard let u = q("url"), let base = URL(string: u), base.scheme == "http" || base.scheme == "https",
+              let host = base.host, !host.isEmpty, base.user == nil, base.password == nil, let token = q("token"), !token.isEmpty else { return nil }
+        return HubPairing(baseURL: base, token: token, hubName: q("name") ?? host)
     }
 
     /// A hub behind a path prefix is the gateway (`https://host/llm/hub`); it has no telemetry route.

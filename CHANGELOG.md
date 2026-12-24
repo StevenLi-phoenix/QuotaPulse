@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 - A Codex, OpenCode, GLM or Grok Bot window that reset after its last reading shows "—" (out of date) until it is read again, instead of the finished cycle's percent and forecast.
 - The hub keeps at most 32 connections open that haven't presented the pairing token, checks the token before taking a request body, and never drops a paired device to make room.
+- iOS asks before a pairing link connects the app to a hub or replaces the current one.
 - Claude 20x tier (`default_claude_max_20x`) is labelled "Ultra".
 - A Mac whose fetch fails no longer replaces another Mac's newer good reading in iCloud.
 - A gateway reading reused across polls is sampled once, at the time it was taken, so burn rates and confidence are no longer built from copies.

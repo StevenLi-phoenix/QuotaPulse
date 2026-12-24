@@ -241,6 +241,26 @@
         }
       }
     },
+    "A link asks to connect to %@. This device would read its numbers from there and send it its logs. Continue only if you just opened this from your own Mac.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一个链接请求连接到 %@。此设备会从那里读取数字，并把日志发过去。只有刚刚从你自己的 Mac 打开这个链接时才继续。"
+          }
+        }
+      }
+    },
+    "A link asks to replace %@ with %@. This device would read its numbers from there and send it its logs. Continue only if you just opened this from your own Mac.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一个链接请求把 %1$@ 换成 %2$@。此设备会从那里读取数字，并把日志发过去。只有刚刚从你自己的 Mac 打开这个链接时才继续。"
+          }
+        }
+      }
+    },
     "A new token disconnects every paired device.": {
       "localizations": {
         "zh-Hans": {
@@ -401,6 +421,16 @@
         }
       }
     },
+    "Cancel": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取消"
+          }
+        }
+      }
+    },
     "Charts unavailable": {
       "localizations": {
         "zh-Hans": {
@@ -517,6 +547,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "直接连接到 Mac"
+          }
+        }
+      }
+    },
+    "Connect to this hub?": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连接到这个 Hub？"
           }
         }
       }
