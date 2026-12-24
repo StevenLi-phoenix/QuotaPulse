@@ -190,7 +190,7 @@ import Testing
     }
 
     @Test func serverEndToEnd() async throws {
-        let port = UInt16.random(in: 40000...60000)
+        let port = UInt16.random(in: 20000...40000)
         let server = HubServer(port: port, exposeOnNetwork: false, router: router())
         try server.start()
         try await Task.sleep(for: .milliseconds(300))
@@ -205,7 +205,7 @@ import Testing
     }
 
     @Test func aStalledConnectionIsDropped() async throws {
-        let port = UInt16.random(in: 40000...60000)
+        let port = UInt16.random(in: 20000...40000)
         let server = HubServer(port: port, exposeOnNetwork: false, router: router(), connectionTimeout: 0.5)
         try server.start()
         defer { server.stop() }
@@ -433,7 +433,7 @@ import Testing
 
     @Test func serverEndToEndTelemetry() async throws {
         let store = TelemetryStore(root: tempDir())
-        let port = UInt16.random(in: 40000...60000)
+        let port = UInt16.random(in: 20000...40000)
         let router = HubRouter(token: "secret", hubName: "mini", snapshot: { .empty }, history: { _, _ in [] },
                                telemetry: { lines, id in try? store.ingest(lines: lines, identity: id) })
         let server = HubServer(port: port, exposeOnNetwork: false, router: router)
