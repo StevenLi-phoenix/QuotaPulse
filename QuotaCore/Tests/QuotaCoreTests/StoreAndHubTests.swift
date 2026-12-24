@@ -211,6 +211,33 @@ import Testing
         conn.cancel()
         #expect(closed)
     }
+
+    @Test func theOldestConnectionIsDroppedPastTheCap() async throws {
+        let port = UInt16.random(in: 40000...60000)
+        let server = HubServer(port: port, exposeOnNetwork: false, router: router(), maxConnections: 2)
+        try server.start()
+        defer { server.stop() }
+        try await Task.sleep(for: .milliseconds(300))
+        let q = DispatchQueue(label: "test.cap")
+        let closed = OSAllocatedUnfairLock(initialState: Set<Int>())
+        var conns: [NWConnection] = []
+        for i in 0..<3 {
+            let conn = NWConnection(host: "127.0.0.1", port: NWEndpoint.Port(rawValue: port)!, using: .tcp)
+            conn.start(queue: q)
+            conn.send(content: Data("GET /v1/health HT".utf8), completion: .idempotent)
+            conn.receive(minimumIncompleteLength: 1, maximumLength: 1024) { _, _, isComplete, error in
+                if isComplete || error != nil { closed.withLock { _ = $0.insert(i) } }
+            }
+            conns.append(conn)
+            try await Task.sleep(for: .milliseconds(200)) // the server must see them in this order
+        }
+        #expect(closed.withLock { $0 } == [0])
+        // A full hub still answers a real client, and finished connections free their place.
+        let client = HubClient(pairing: HubPairing(baseURL: URL(string: "http://127.0.0.1:\(port)")!, token: "secret", hubName: "mini"))
+        for _ in 0..<5 { #expect(try await client.health().ok) }
+        #expect(closed.withLock { $0 } == [0, 1], "the last stalled connection fits beside one real client")
+        conns.forEach { $0.cancel() }
+    }
 }
 
 @Suite struct TelemetryTests {

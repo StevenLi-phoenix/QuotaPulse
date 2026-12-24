@@ -7,17 +7,22 @@ public final class HubServer: @unchecked Sendable {
     public let exposeOnNetwork: Bool
     /// A connection that hasn't been answered and closed by then is dropped, so stalled or half-open clients can't pile up.
     public let connectionTimeout: TimeInterval
+    /// Open connections kept at once; one more drops the oldest. A real client is answered in milliseconds, so the oldest is a stalled one.
+    public let maxConnections: Int
     private let router: HubRouter
+    /// Open connections, oldest first. Only touched on `queue`.
+    private var connections: [NWConnection] = []
     private var listener: NWListener?
     private let queue = DispatchQueue(label: "app.lishuyu.quotapulse.hub")
     private let lock = NSLock()
     private var _state: String = "stopped"
     public var state: String { lock.withLock { _state } }
 
-    public init(port: UInt16, exposeOnNetwork: Bool, router: HubRouter, connectionTimeout: TimeInterval = 30) {
+    public init(port: UInt16, exposeOnNetwork: Bool, router: HubRouter, connectionTimeout: TimeInterval = 30, maxConnections: Int = 32) {
         self.port = port
         self.exposeOnNetwork = exposeOnNetwork
         self.connectionTimeout = connectionTimeout
+        self.maxConnections = maxConnections
         self.router = router
     }
 
@@ -52,6 +57,18 @@ public final class HubServer: @unchecked Sendable {
     }
 
     private func handle(_ conn: NWConnection) {
+        connections.append(conn)
+        conn.stateUpdateHandler = { [weak self, weak conn] st in
+            switch st {
+            case .cancelled: self?.connections.removeAll { $0 === conn }
+            case .failed: conn?.cancel()
+            default: break
+            }
+        }
+        if connections.count > maxConnections {
+            QPLog.hub.notice("hub has \(self.maxConnections) open connections; dropping the oldest")
+            connections.removeFirst().cancel()
+        }
         conn.start(queue: queue)
         queue.asyncAfter(deadline: .now() + connectionTimeout) { [weak conn] in
             guard let conn, conn.state != .cancelled else { return }
