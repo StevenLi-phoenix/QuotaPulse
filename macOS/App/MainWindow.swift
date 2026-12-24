@@ -189,7 +189,7 @@ struct ForecastTable: View {
                     let f = provider.forecasts[w.id]
                     GridRow {
                         Text(w.localizedTitle).foregroundStyle(w.isReported ? .primary : .tertiary)
-                        Text(w.isReported ? QuotaFormat.percent(w.utilization) : L("n/a")).monospacedDigit()
+                        Text(w.isReported ? QuotaFormat.percent(w.currentUtilization()) : L("n/a")).monospacedDigit()
                         Text(f.map { QuotaFormat.rate($0.rate) } ?? "—").monospacedDigit()
                         Text(f?.projectedAtReset.map { QuotaFormat.percent($0) } ?? "—").monospacedDigit()
                         Text(confidence(f))

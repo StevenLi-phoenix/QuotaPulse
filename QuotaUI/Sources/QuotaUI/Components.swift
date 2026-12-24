@@ -213,7 +213,8 @@ public struct WindowRow: View {
     /// Percent, bar and notes are coloured by the window's health (`UsageLevel(window:forecast:)`), not the brand colour.
     public init(window: UsageWindow, forecast: Forecast?, compact: Bool = false, now: Date = Date()) {
         self.window = window
-        self.forecast = forecast
+        // A forecast made before the reset is about the finished cycle.
+        self.forecast = window.hasResetSinceReading(now: now) ? nil : forecast
         self.compact = compact
         self.now = now
     }

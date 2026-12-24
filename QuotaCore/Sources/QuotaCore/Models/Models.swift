@@ -179,6 +179,9 @@ public struct UsageWindow: Codable, Sendable, Identifiable, Hashable {
     public var note: String?
     public var resetSemantics: ResetSemantics
     public var availability: WindowAvailability
+    /// When `utilization` was read. Stamped by the `ProviderSnapshot` that holds the window, so it isn't on the wire;
+    /// nil when unknown (a window outside a snapshot).
+    public internal(set) var readAt: Date?
 
     public init(id: String, title: String, utilization: Double, resetsAt: Date?, duration: TimeInterval?, note: String? = nil,
                 resetSemantics: ResetSemantics = .fixedCadence, availability: WindowAvailability = .reported) {
@@ -243,10 +246,17 @@ public struct UsageWindow: Codable, Sendable, Identifiable, Hashable {
         return .unknown
     }
 
-    /// Utilization as it stands now: a rolling window past its reset has been cleared.
+    /// The window reset after its numbers were read, so they (and a forecast built on them) describe a finished cycle.
+    /// False for a fresh reading that still carries the old reset time: that percent is current.
+    public func hasResetSinceReading(now: Date = Date()) -> Bool {
+        guard let resetsAt, let readAt else { return false }
+        return readAt < resetsAt && resetsAt <= now
+    }
+
+    /// Utilization as it stands now: a window that reset after it was read, or a rolling one past its reset, has been cleared.
     public func currentUtilization(now: Date = Date()) -> Double {
         if case .awaitingFirstUse = phase(now: now) { return 0 }
-        return utilization
+        return hasResetSinceReading(now: now) ? 0 : utilization
     }
 }
 
@@ -384,13 +394,35 @@ public struct ProviderSnapshot: Codable, Sendable, Identifiable, Hashable {
         self.fetchedAt = fetchedAt
         self.status = status
         self.account = account
-        self.windows = windows
+        let readAt = lastSuccessAt ?? (status.isOK ? fetchedAt : nil)
+        self.windows = Self.stamped(windows, readAt: readAt)
         self.balance = balance
         self.extraUsage = extraUsage
         self.forecasts = forecasts
-        self.lastSuccessAt = lastSuccessAt ?? (status.isOK ? fetchedAt : nil)
+        self.lastSuccessAt = readAt
         self.source = source
         self.info = info
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(ProviderID.self, forKey: .id)
+        fetchedAt = try c.decode(Date.self, forKey: .fetchedAt)
+        status = try c.decode(ProviderStatus.self, forKey: .status)
+        account = try c.decodeIfPresent(AccountInfo.self, forKey: .account)
+        balance = try c.decodeIfPresent(Balance.self, forKey: .balance)
+        extraUsage = try c.decodeIfPresent(ExtraUsage.self, forKey: .extraUsage)
+        forecasts = try c.decode([String: Forecast].self, forKey: .forecasts)
+        lastSuccessAt = try c.decodeIfPresent(Date.self, forKey: .lastSuccessAt)
+        source = try c.decodeIfPresent(String.self, forKey: .source)
+        info = try c.decodeIfPresent(ProviderInfo.self, forKey: .info)
+        windows = Self.stamped(try c.decode([UsageWindow].self, forKey: .windows),
+                               readAt: lastSuccessAt ?? (status.isOK ? fetchedAt : nil))
+    }
+
+    /// Tells each window when it was read. A failed fetch keeps the last good windows, whose time is `lastSuccessAt`, not `fetchedAt`.
+    private static func stamped(_ windows: [UsageWindow], readAt: Date?) -> [UsageWindow] {
+        windows.map { var w = $0; w.readAt = readAt; return w }
     }
 
     /// What the UI draws: the description the reading Mac published, else what this build knows, else a neutral style.

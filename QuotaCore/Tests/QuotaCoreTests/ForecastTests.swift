@@ -192,6 +192,34 @@ import Testing
         #expect(abs((f.projectedAtReset ?? 0) - expectedProjected) < 0.01)
     }
 
+    @Test func aFixedWindowThatResetAfterItsReadingReadsZero() throws {
+        // Read on Friday at 95 %, the weekly reset passed an hour ago, and nothing has been read since (Mac asleep).
+        let readAt = now.addingTimeInterval(-2 * 86400), reset = now.addingTimeInterval(-3600)
+        let weekly = UsageWindow(id: "secondary", title: "Weekly", utilization: 95, resetsAt: reset, duration: 7 * 86400, resetSemantics: .fixedCadence)
+        let snap = ProviderSnapshot(id: .codex, fetchedAt: readAt, windows: [weekly])
+        // The phone sees it decoded, and may see a later failed fetch that kept the windows.
+        let decoded = try JSON.decoder.decode(ProviderSnapshot.self, from: try JSON.encoder.encode(snap))
+        var failed = ProviderSnapshot(id: .codex, fetchedAt: now, status: .network("offline"))
+        failed.windows = snap.windows
+        failed.lastSuccessAt = snap.lastSuccessAt
+        let failedDecoded = try JSON.decoder.decode(ProviderSnapshot.self, from: try JSON.encoder.encode(failed))
+        for p in [snap, decoded, failed, failedDecoded] {
+            let w = try #require(p.windows.first)
+            #expect(w.currentUtilization(now: reset.addingTimeInterval(-60)) == 95, "still the running cycle")
+            #expect(w.currentUtilization(now: now) == 0)
+            #expect(w.effectiveResetsAt(now: now) == reset.addingTimeInterval(7 * 86400))
+            #expect(p.primaryWindow(now: now)?.currentUtilization(now: now) == 0)
+        }
+    }
+
+    @Test func aFreshReadingWithAPastResetKeepsItsPercent() throws {
+        // Codex can still send the old `reset_at` right after a reset; the percent beside it is current.
+        let w = UsageWindow(id: "primary", title: "5-hour", utilization: 20, resetsAt: now.addingTimeInterval(-600), duration: 5 * 3600, resetSemantics: .fixedCadence)
+        let snap = ProviderSnapshot(id: .codex, fetchedAt: now, windows: [w])
+        #expect(snap.windows[0].currentUtilization(now: now) == 20)
+        #expect(try JSON.decoder.decode(ProviderSnapshot.self, from: try JSON.encoder.encode(snap)).windows[0].currentUtilization(now: now) == 20)
+    }
+
     @Test func claudeNewWindowResetsSampleSeries() {
         // Old window climbed to 90 %, was cleared, and a new window started 40 min ago at a new reset time.
         let oldReset = now.addingTimeInterval(-3000)

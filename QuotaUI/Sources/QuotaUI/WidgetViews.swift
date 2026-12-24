@@ -77,7 +77,7 @@ public struct WidgetSmallView: View {
                         .font(.caption2.weight(.semibold)).foregroundStyle(UsageLevel(window: w, forecast: p.forecasts[w.id]).color).lineLimit(1)
                 } else if p.status.isError {
                     Text(Present.statusTitle(p.status)).font(.caption2).foregroundStyle(UsageLevel.hot.color).lineLimit(1)
-                } else if let w = primary, let pace = Present.paceText(p.forecasts[w.id]) {
+                } else if let w = primary, !w.hasResetSinceReading(), let pace = Present.paceText(p.forecasts[w.id]) {
                     Text(pace.text).font(.caption2).foregroundStyle(pace.isOver ? UsageLevel.hot.color : .secondary).lineLimit(1)
                 } else {
                     Text(Present.updatedText(generatedAt)).font(.caption2).foregroundStyle(.tertiary).lineLimit(1)
@@ -137,7 +137,7 @@ public struct WidgetMediumView: View {
                         HStack(spacing: 4) {
                             Text(Present.resetText(w))
                             let health = UsageLevel(window: w, forecast: p.forecasts[w.id])
-                            if !w.isExhausted(), let pace = Present.paceText(p.forecasts[w.id]) {
+                            if !w.isExhausted(), !w.hasResetSinceReading(), let pace = Present.paceText(p.forecasts[w.id]) {
                                 Text("·").foregroundStyle(.quaternary)
                                 Text(pace.text).foregroundStyle(pace.isOver && health > .calm ? health.color : .secondary)
                             }

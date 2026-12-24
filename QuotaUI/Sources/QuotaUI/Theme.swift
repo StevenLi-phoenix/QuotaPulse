@@ -66,7 +66,7 @@ public enum UsageLevel: Sendable, Comparable {
         if window.isExhausted(now: now) { self = .critical; return }
         var level = UsageLevel(percent: used)
         if case .awaitingFirstUse = window.phase(now: now) { self = level; return }
-        if let f = forecast, f.confidence != .insufficient {
+        if let f = forecast, f.confidence != .insufficient, !window.hasResetSinceReading(now: now) {
             if f.willExhaustBeforeReset {
                 level = max(level, f.confidence == .low ? .warm : .hot)
             } else if (f.paceDelta ?? 0) >= Present.paceTolerance {
@@ -171,7 +171,7 @@ public enum Present {
     /// forecast runs out before the reset, nil otherwise.
     public static func outText(window: UsageWindow, forecast: Forecast?, now: Date = Date()) -> String? {
         if window.isExhausted(now: now) { return L("Limit reached") }
-        guard let f = forecast, f.willExhaustBeforeReset, let ex = f.exhaustionAt, ex > now else { return nil }
+        guard !window.hasResetSinceReading(now: now), let f = forecast, f.willExhaustBeforeReset, let ex = f.exhaustionAt, ex > now else { return nil }
         return String(localized: "Out \(whenText(ex, now: now))", bundle: .module)
     }
 
@@ -179,6 +179,7 @@ public enum Present {
     public static func forecastText(window: UsageWindow, forecast: Forecast?, now: Date = Date()) -> String? {
         // Nothing to forecast once the quota is gone: say so instead of predicting a run-out that already happened.
         if window.isExhausted(now: now) { return exhaustedText(window, now: now) }
+        if window.hasResetSinceReading(now: now) { return nil }
         guard let f = forecast, f.confidence != .insufficient else {
             return (forecast?.sampleCount ?? 0) > 0 ? L("Learning your pace…") : nil
         }
