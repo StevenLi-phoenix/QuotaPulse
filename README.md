@@ -131,7 +131,7 @@ The iPhone and Watch apps keep a JSON Lines log (`Documents/Logs/quotapulse-YYYY
 ## Development
 
 ```bash
-cd QuotaCore && swift test                 # 182 unit tests: parsing, forecasting, store, hub, gateway, iCloud sync, keychain, old-client compatibility
+cd QuotaCore && swift test                 # unit tests: parsing, forecasting, store, hub, gateway, iCloud sync, keychain, old-client compatibility
 cd QuotaUI && swift test                   # dropdown lines: per-provider percent/reset, balance, empty and error states
 ../tools/xcodegen/bin/xcodegen generate    # project.yml → QuotaPulse.xcodeproj
 xcodebuild -scheme QuotaPulse-macOS -destination 'platform=macOS' build

@@ -15,11 +15,23 @@ QP_SNAPSHOT=<snapshot.json> swift run WidgetRender /tmp/out   # overview.png fro
 xcodegen generate                                   # project.yml → QuotaPulse.xcodeproj (xcodeproj is generated, not committed; xcodegen at ../tools/xcodegen/bin/xcodegen, PATH, or /opt/homebrew/bin)
 xcodebuild -scheme QuotaPulse-macOS -destination 'platform=macOS' build
 xcodebuild -scheme QuotaPulse-iOS -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
+xcodebuild test -scheme QuotaPulse-iOS -destination 'id=<simulator udid>' CODE_SIGNING_ALLOWED=NO -only-testing:QuotaPulseUITests/PairingLinkTests   # iOS pairing-link UI tests
 python3 scripts/gen-strings.py                      # regenerate en / zh-Hans string catalogs (translations in scripts/zh-Hans.json)
 python3 scripts/gen-strings.py --verify <Intermediates dirs>   # also check keys against compiler .stringsdata (after a build)
 scripts/install.sh                                  # Release build → ~/Applications/QuotaPulse.app and launch (stops the old instance by PID)
 log stream --predicate 'subsystem == "app.lishuyu.quotapulse"'   # runtime logs (secrets redacted)
 ```
+
+### What to run before merging
+
+There is no CI on pull requests or on `main`; the release workflow runs the two `swift test` suites only when a version tag is pushed. Local runs are the gate:
+
+- Always: `swift test` in `QuotaCore` and in `QuotaUI` (each under 30 s cold, a few seconds warm).
+- App code or `project.yml`: also `xcodegen generate` and unsigned macOS and iOS simulator builds (`CODE_SIGNING_ALLOWED=NO`).
+- iOS pairing or URL handling: also `PairingLinkTests`. iOS has UI tests only. `WidgetGalleryTests` drives the simulator's home screen; run it for widget-gallery changes.
+- Not covered by any test: signed builds, real devices, iCloud between two Macs, a real gateway. Say so in the PR.
+
+`scripts/install.sh` is not a test step: it stops, replaces and launches the installed app, and signs with `-allowProvisioningUpdates`, which can change the developer account's profiles. If the app in use is elsewhere (for example `/Applications`), set `QUOTAPULSE_INSTALL_DIR`, or a second copy runs next to it.
 
 No linter is configured. Swift 6 strict concurrency (`complete`) everywhere; deployment min is macOS/iOS/watchOS 26.
 
@@ -38,11 +50,14 @@ No linter is configured. Swift 6 strict concurrency (`complete`) everywhere; dep
 
 ## Releasing
 
-A pushed `v<x.y.z>` tag is the release; pushes to `main` release nothing. Put changes under `[Unreleased]` in `CHANGELOG.md` (Keep a Changelog, one-liners), push, then `scripts/release.sh auto|patch|minor|major|x.y.z` — it bumps `MARKETING_VERSION`/`CURRENT_PROJECT_VERSION` in `project.yml`, rolls the changelog, commits `chore(release): <v>`, tags and pushes atomically. The tag triggers `.github/workflows/release.yml` (tests → `scripts/publish.sh`: archive, Developer ID sign, notarize, Sparkle appcast). `publish.sh` refuses unless the tag is HEAD, matches `project.yml`, is on `main`, and the build number exceeds the feed's.
+A pushed `v<x.y.z>` tag is the release; pushes to `main` release nothing. Releasing reaches every installed Mac within about an hour, so do not run `scripts/release.sh` or push a `v*` tag unless the user asked for a release. To take back a bad release, ship a fixed higher version: the build number must exceed the feed's. Put changes under `[Unreleased]` in `CHANGELOG.md` (Keep a Changelog, one-liners), push, then `scripts/release.sh auto|patch|minor|major|x.y.z` — it bumps `MARKETING_VERSION`/`CURRENT_PROJECT_VERSION` in `project.yml`, rolls the changelog, commits `chore(release): <v>`, tags and pushes atomically. The tag triggers `.github/workflows/release.yml` (tests → `scripts/publish.sh`: archive, Developer ID sign, notarize, Sparkle appcast). `publish.sh` refuses unless the tag is HEAD, matches `project.yml`, is on `main`, and the build number exceeds the feed's.
 
 ## Gotchas
 
 - CloudKit schema changes (new record type/field) must be made in the Development schema and deployed to Production in CloudKit Console; builds can't create schema in Production.
-- Claude's `/api/oauth/usage` is heavily rate-limited (backoff up to 30 min); QuotaPulse's own token refresher is off by default so Claude Code's refresh token isn't rotated. Claude windows are *cleared* at `resets_at`, not rolled forward (unlike Codex).
+- Claude's `/api/oauth/usage` is heavily rate-limited (backoff up to 30 min); QuotaPulse's own token refresher is off by default so Claude Code's refresh token isn't rotated. Claude windows are *cleared* at `resets_at` and show 0%. Fixed-cycle windows (Codex, OpenCode, GLM, Grok Bot) roll their countdown forward, and until a reading taken after the reset arrives they show `—` / out of date (`UsageWindow.isUnread`), never the old cycle's percent.
+- `ProviderSnapshot.init(from:)` is hand-written because it stamps the reading time on each window; add every new field there too.
+- Hub: the token is checked as soon as the request head arrives, and the cap of 32 connections counts only those that have not presented it. Keep both properties when changing `HubServer`.
+- Tests that open a port pick it from 20000–40000, below the system's ephemeral range (49152 and up); higher ports make them flaky.
 - Unsigned dev builds have no iCloud entitlement, so sync is off. Widgets on real devices need the App Group `group.app.lishuyu.quotapulse`.
 - Commit messages: `<type>: <description>` (feat, fix, refactor, docs, test, chore, perf, ci).
